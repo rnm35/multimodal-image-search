@@ -15,23 +15,23 @@ This project involves designing and developing a reverse image search engine as 
 
 Essential:
 - Implement a web application with image upload functionality.
-- Implement a backend pipeline for image preprocessing and feature extraction.
-- Use a pre-trained CNN model to extract features from uploaded images.
-- Use of image embeddings to represent visual data in a lower-dimensional vector space.
-- Search for and return similar images using vector similarity.
-- Image classification or captioning to provide semantic descriptions.
+- Implement a backend pipeline for image preprocessing and feature extraction. Automate steps like resizing (changing dimensions), normalization (scaling pixel values), and feeding images into a model to extract distinguishing features.
+- Use a pre-trained Convolutional Neural Network (CNN; type of AI model designed to recognize patterns in images) model to extract features from uploaded images. 
+- Use of image embeddings to represent visual data in a lower-dimensional vector space (converting them into simplified numeric representations). Transform images into compact feature vectors where similar content is geometrically close in the embedding space.
+- Search for and return similar images using vector similarity, where two image summaries (vectors) are compared.
+- Image classification or captioning to provide semantic descriptions e.g. cat, dog, or a short sentence description.
 
 Desirable:
-- Integrate FAISS or an equivalent ANN library for scalable image search.
-- Implement top-k nearest neighbor search to return the most visually similar images quickly and efficiently.
-- Enable filtering of results by predicted attributes or labels (object categories).
-- System evaluation (precision@k, recall, latency).
-- User testing and iterative UI improvements.
+- Integrate an Aproximate Nearest Neighbour (ANN) library for scalable image search. Specialized libraries like FAISS (Facebook AI Similarity Search) can perform fast approximate nearest-neighbor searches over large datasets to quickly find the most similar items in huge datasets without checking every single one.
+- Implement top-k nearest neighbor search (returning the k most similar results) to return the most visually similar images quickly and efficiently.
+- Enable filtering of results by predicted attributes or labels (object categories) such as color, type, or object class.
+- Benchmark the system's accuracy and responsiveness using established metrics like precision@k (checks if the top k results are good matches) to evaluate relevance and performance.
+- User testing and iterative UI improvements through informal and structured testing.
 
 Optional:
-- Support for cloud-based deployment
-- Integration of CLIP for multimodal similarity and zero-shot learning.
-- Grad-CAM visualizations to explain feature-based retrieval.
+- Support for cloud-based deployment using services like Amazon Web Services
+- Integration of OpenAI's CLIP model (advanced model that understands both images and text) to align text and image embeddings for similarity and zero-shot learning (where the model is trained to recognise things without having seen an example of it beforehand).
+- Grad-CAM (heatmap) visualizations to explain feature-based retrieval by showing which areas of the image influenced the model decision.
 - Mobile compatibility and performance optimization.
 - Automatic dataset expansion via web scraping or user-uploaded image augmentation.
 
