@@ -17,12 +17,12 @@ Essential:
 - Implement a web application with image upload functionality.
 - Implement a backend pipeline for image preprocessing and feature extraction. Automate steps like resizing (changing dimensions), normalization (scaling pixel values), and feeding images into a model to extract distinguishing features.
 - Use a pre-trained Convolutional Neural Network (CNN; type of AI model designed to recognize patterns in images) model to extract features from uploaded images. 
-- Use of image embeddings to represent visual data in a lower-dimensional vector space (converting them into simplified numeric representations). Transform images into compact feature vectors where similar content is geometrically close in the embedding space.
+- Use of image embeddings to represent visual data in a lower-dimensional vector space (converting them into simplified numeric representations). This transforms images into compact feature vectors where similar content is geometrically close in the embedding space.
 - Search for and return similar images using vector similarity, where two image summaries (vectors) are compared.
-- Image classification or captioning to provide semantic descriptions e.g. cat, dog, or a short sentence description.
+- Image classification or captioning to provide semantic descriptions e.g. "cat", "dog", or a short sentence description.
 
 Desirable:
-- Integrate an Aproximate Nearest Neighbour (ANN) library for scalable image search. Specialized libraries like FAISS (Facebook AI Similarity Search) can perform fast approximate nearest-neighbor searches over large datasets to quickly find the most similar items in huge datasets without checking every single one.
+- Integrate an Approximate Nearest Neighbour (ANN) library for scalable image search. Specialized libraries like FAISS (Facebook AI Similarity Search) can perform fast approximate nearest-neighbor searches over large datasets to quickly find the most similar items in huge datasets without checking every single one.
 - Implement top-k nearest neighbor search (returning the k most similar results) to return the most visually similar images quickly and efficiently.
 - Enable filtering of results by predicted attributes or labels (object categories) such as color, type, or object class.
 - Benchmark the system's accuracy and responsiveness using established metrics like precision@k (checks if the top k results are good matches) to evaluate relevance and performance.
