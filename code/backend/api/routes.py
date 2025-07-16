@@ -18,6 +18,17 @@ def upload_image():
         return jsonify({'error': 'No file provided'}), 400
     
     file = request.files['image']
-    filepath = os.path.join(UPLOAD_FOLDER, secure_filename(file.filename))
-    file.save(filepath)
-    return jsonify({'message': 'Upload successful', 'path': filepath})
+    filename = secure_filename(file.filename)
+    raw_path = os.path.join(UPLOAD_FOLDER, filename)
+    processed_path = os.path.join(PROCESSED_FOLDER, f"{os.path.splitext(filename)[0]}_resized.jpg")
+    
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+    os.makedirs(PROCESSED_FOLDER, exist_ok=True)
+    file.save(raw_path)
+    
+    try:
+        resize_image(raw_path, processed_path)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    
+    return jsonify({'message': 'Upload and resize successful', 'resizedpath': processed_path})
