@@ -3,7 +3,7 @@ from torchvision import models, transforms
 from PIL import Image
 
 #load resnet50 model
-resnet = models.resnet50(pretrained=True)
+resnet = models.resnet50(weights=models.ResNet50_Weights.DEFAULT)
 resnet = torch.nn.Sequential(*list(resnet.children())[:-1]) #remove classification layer
 resnet.eval() #evaluation mode disables dropout and batch normalisation
 
@@ -19,16 +19,6 @@ def extract_features(image_path):
     image = Image.open(image_path).convert('RGB')
     image = preprocess(image).unsqueeze(0) #add batch dimension
     with torch.no_grad():
-        features = resnet(tensor).squeeze().numpy()
-    return features.numpy()
+        features = resnet(image).squeeze().numpy()
+    return features
     
-
-#test
-from models.extract import extract_features
-
-path = "code/data/processed/example_resized.jpg"
-embeddings = extract_features(path)
-#output shape and first 10 features
-print("Shape: ", embeddings.shape)
-print("First 10: ", embeddings[:10])
-#INTEGRATE WITH UPLOAD ROUTE
