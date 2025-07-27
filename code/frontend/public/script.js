@@ -1,6 +1,8 @@
 //application state
 const AppState = {
-    currentSection: 'search'
+    currentSection: 'search',
+    searchResults: [],
+    selectedFile: null
 };
 
 //DOM elements
@@ -13,12 +15,21 @@ const elements = {
     searchUploadArea: document.getElementById('searchUploadArea'),
     searchFileInput: document.getElementById('searchFileInput'),
     searchBtn: document.getElementById('searchBtn'),
+    topKSelect: document.getElementById('topK'),
     similarityThreshold: document.getElementById('similarityThreshold'),
     rangeValue: document.querySelector('.range-value'),
     
     //upload elements
     uploadArea: document.getElementById('uploadArea'),
-    uploadFileInput: document.getElementById('uploadFileInput')
+    uploadFileInput: document.getElementById('uploadFileInput'),
+    
+    //results elements
+    resultsSection: document.getElementById('results'),
+    resultsGrid: document.getElementById('resultsGrid'),
+    resultsCount: document.getElementById('resultsCount'),
+    searchTime: document.getElementById('searchTime'),
+    queryImage: document.getElementById('queryImage'),
+    queryImageName: document.getElementById('queryImageName')
 };
 
 const navigation = {
@@ -122,9 +133,22 @@ const fileUpload = {
             return;
         }
         
-        console.log('Search file selected:', file.name);
-        elements.searchBtn.disabled = false;
-        //
+        // store selected file and display preview
+        AppState.selectedFile = file;
+        
+        // display selected file
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            if (elements.queryImage) {
+                elements.queryImage.src = e.target.result;
+            }
+            if (elements.queryImageName) {
+                elements.queryImageName.textContent = file.name;
+            }
+            elements.searchBtn.disabled = false;
+            console.log('Search file selected:', file.name);
+        };
+        reader.readAsDataURL(file);
     },
     
     handleUploadFiles: (files) => {
@@ -151,9 +175,86 @@ const search = {
         }
     },
     
-    performSearch: () => {
-        console.log('Search button test');
-        // search functionality 
+    performSearch: async () => {
+        if (!AppState.selectedFile) {
+            alert('Please select an image first');
+            return;
+        }
+        
+        const topK = parseInt(elements.topKSelect?.value || 5);
+        const threshold = parseFloat(elements.similarityThreshold?.value || 0.01);
+        
+        console.log('Starting search...', { topK, threshold, file: AppState.selectedFile.name });
+        
+        // show loading state
+        elements.searchBtn.disabled = true;
+        elements.searchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
+        
+        // simulate search delay - remove later?
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        // mock results
+        const mockResults = search.generateMockResults(topK);
+        AppState.searchResults = mockResults;
+        
+        search.displayResults(mockResults);
+        navigation.showSection('results');
+        
+        // reset button
+        elements.searchBtn.disabled = false;
+        elements.searchBtn.innerHTML = '<i class="fas fa-search"></i> Search Similar Images';
+        
+        console.log(`Search completed: Found ${mockResults.length} results`);
+    },
+    
+    //temporary mock results
+    generateMockResults: (count) => {
+        const mockImages = [
+            { name: '0.jpg', similarity: 0.967 },
+            { name: '23.jpg', similarity: 0.245 },
+            { name: '35.jpg', similarity: 0.189 },
+            { name: '42.jpg', similarity: 0.156 },
+            { name: '17.jpg', similarity: 0.134 },
+            { name: '8.jpg', similarity: 0.098 },
+            { name: '51.jpg', similarity: 0.087 },
+            { name: '29.jpg', similarity: 0.076 }
+        ];
+        
+        return mockImages.slice(0, count).map((img, index) => ({
+            id: index + 1,
+            filename: img.name,
+            similarity_score: img.similarity,
+            rank: index + 1,
+            filepath: `../data/processed/${img.name.replace('.jpg', '_resized.jpg')}`,
+            // placeholder images - remove later
+            imageUrl: `https://picsum.photos/280/200?random=${index + 1}`
+        }));
+    },
+    
+    displayResults: (results) => {
+        if (!elements.resultsCount || !elements.searchTime || !elements.resultsGrid) {
+            return;
+        }
+        
+        elements.resultsCount.textContent = `${results.length} results`;
+        elements.searchTime.textContent = `in ${245 + Math.floor(Math.random() * 200)}ms`;
+        
+        elements.resultsGrid.innerHTML = results.map(result => `
+            <div class="result-card">
+                <img src="${result.imageUrl}" alt="${result.filename}" class="result-image">
+                <div class="result-info">
+                    <div class="result-filename">${result.filename}</div>
+                    <div class="result-similarity">
+                        <span>Rank #${result.rank}</span>
+                        <span class="similarity-score">${(result.similarity_score * 100).toFixed(1)}%</span>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+        
+        if (elements.resultsSection) {
+            elements.resultsSection.style.display = 'block';
+        }
     }
 };
 

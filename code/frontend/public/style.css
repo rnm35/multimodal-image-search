@@ -478,6 +478,105 @@ section {
     border-radius: var(--radius-md);
 }
 
+/* results section */
+.results-section {
+    background-color: var(--bg-secondary);
+}
+
+.results-info {
+    display: flex;
+    gap: var(--spacing-md);
+    justify-content: center;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
+.query-preview {
+    display: flex;
+    justify-content: center;
+    margin-bottom: var(--spacing-xl);
+}
+
+.query-image-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-md);
+    padding: var(--spacing-lg);
+    background-color: var(--bg-primary);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.query-image-container img {
+    max-width: 200px;
+    max-height: 200px;
+    border-radius: var(--radius-md);
+    object-fit: cover;
+}
+
+.query-info h4 {
+    font-size: var(--font-size-lg);
+    font-weight: 600;
+    margin-bottom: var(--spacing-xs);
+}
+
+.query-info p {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--spacing-lg);
+}
+
+.result-card {
+    background-color: var(--bg-primary);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    transition: all var(--transition-normal);
+}
+
+.result-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+}
+
+.result-image {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+}
+
+.result-info {
+    padding: var(--spacing-lg);
+}
+
+.result-filename {
+    font-weight: 600;
+    margin-bottom: var(--spacing-sm);
+    color: var(--text-primary);
+}
+
+.result-similarity {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
+.similarity-score {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    background-color: var(--success-color);
+    color: white;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+}
+
 /*responsive */
 @media (max-width: 768px) {
     .nav-menu {
@@ -511,6 +610,10 @@ section {
     
     .upload-area.large {
         padding: var(--spacing-xl);
+    }
+    
+    .results-grid {
+        grid-template-columns: 1fr;
     }
 }
 
