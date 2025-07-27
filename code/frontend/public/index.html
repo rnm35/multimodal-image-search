@@ -140,6 +140,17 @@
                             <input type="file" id="uploadFileInput" accept="image/*" multiple hidden>
                         </div>
                     </div>
+
+                    <div class="upload-queue" id="uploadQueue" style="display: none;">
+                        <h4>Upload Queue</h4>
+                        <div class="queue-list" id="queueList">
+                            <!-- upload queue items will appear here -->
+                        </div>
+                        <div class="queue-actions">
+                            <button class="btn btn-primary" id="startUpload">Start Upload</button>
+                            <button class="btn btn-secondary" id="clearQueue">Clear Queue</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>

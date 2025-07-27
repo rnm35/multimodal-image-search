@@ -2,7 +2,8 @@
 const AppState = {
     currentSection: 'search',
     searchResults: [],
-    selectedFile: null
+    selectedFile: null,
+    uploadQueue: []
 };
 
 //DOM elements
@@ -22,6 +23,10 @@ const elements = {
     //upload elements
     uploadArea: document.getElementById('uploadArea'),
     uploadFileInput: document.getElementById('uploadFileInput'),
+    uploadQueue: document.getElementById('uploadQueue'),
+    queueList: document.getElementById('queueList'),
+    startUpload: document.getElementById('startUpload'),
+    clearQueue: document.getElementById('clearQueue'),
     
     //results elements
     resultsSection: document.getElementById('results'),
@@ -99,6 +104,14 @@ const fileUpload = {
         if (elements.uploadArea && elements.uploadFileInput) {
             fileUpload.setupUploadArea(elements.uploadArea, elements.uploadFileInput, fileUpload.handleUploadFiles);
         }
+        
+        //upload queue actions
+        if (elements.startUpload) {
+            elements.startUpload.addEventListener('click', fileUpload.processUploadQueue);
+        }
+        if (elements.clearQueue) {
+            elements.clearQueue.addEventListener('click', fileUpload.clearUploadQueue);
+        }
     },
     
     setupUploadArea: (area, input, handler) => {
@@ -152,9 +165,126 @@ const fileUpload = {
     },
     
     handleUploadFiles: (files) => {
-        const imageFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
-        console.log('Upload files selected:', imageFiles.map(f => f.name));
-        //queue functionality
+        Array.from(files).forEach(file => {
+            if (file.type.startsWith('image/')) {
+                fileUpload.addToQueue(file);
+            } else {
+                alert(`Skipped ${file.name} - not an image`);
+            }
+        });
+        
+        fileUpload.updateQueueDisplay();
+    },
+    
+    addToQueue: (file) => {
+        const queueItem = {
+            id: fileUpload.generateId(),
+            file: file,
+            name: file.name,
+            size: file.size,
+            status: 'pending',
+            preview: null
+        };
+        
+        // generate preview
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            queueItem.preview = e.target.result;
+            fileUpload.updateQueueDisplay();
+        };
+        reader.readAsDataURL(file);
+        
+        AppState.uploadQueue.push(queueItem);
+        console.log(`Added ${file.name} to upload queue`);
+    },
+    
+    updateQueueDisplay: () => {
+        if (AppState.uploadQueue.length === 0) {
+            if (elements.uploadQueue) {
+                elements.uploadQueue.style.display = 'none';
+            }
+            return;
+        }
+        
+        if (elements.uploadQueue) {
+            elements.uploadQueue.style.display = 'block';
+        }
+        
+        if (elements.queueList) {
+            elements.queueList.innerHTML = AppState.uploadQueue.map(item => `
+                <div class="queue-item" data-id="${item.id}">
+                    ${item.preview ? `<img src="${item.preview}" alt="Preview">` : '<div class="preview-placeholder" style="width: 60px; height: 60px; background: var(--bg-tertiary); border-radius: var(--radius-sm);"></div>'}
+                    <div class="queue-item-info">
+                        <div class="queue-item-name">${item.name}</div>
+                        <div class="queue-item-size">${fileUpload.formatFileSize(item.size)}</div>
+                    </div>
+                    <div class="queue-item-status ${item.status}">${item.status}</div>
+                    <button class="btn btn-icon" onclick="fileUpload.removeFromQueue('${item.id}')">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+    },
+    
+    removeFromQueue: (id) => {
+        AppState.uploadQueue = AppState.uploadQueue.filter(item => item.id !== id);
+        fileUpload.updateQueueDisplay();
+        console.log('Item removed from queue');
+    },
+    
+    processUploadQueue: async () => {
+        if (AppState.uploadQueue.length === 0) return;
+        
+        console.log('Starting batch upload process...');
+        
+        // disable actions during upload
+        if (elements.startUpload) elements.startUpload.disabled = true;
+        if (elements.clearQueue) elements.clearQueue.disabled = true;
+        
+        // process each item
+        for (let i = 0; i < AppState.uploadQueue.length; i++) {
+            const item = AppState.uploadQueue[i];
+            item.status = 'uploading';
+            fileUpload.updateQueueDisplay();
+            
+            console.log(`Uploading ${item.name}...`);
+            
+            // simulate upload delay
+            await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
+            
+            item.status = 'completed';
+            fileUpload.updateQueueDisplay();
+        }
+        
+        console.log(`Successfully uploaded ${AppState.uploadQueue.length} images`);
+        
+        // re-enable actions
+        if (elements.startUpload) elements.startUpload.disabled = false;
+        if (elements.clearQueue) elements.clearQueue.disabled = false;
+        
+        // clear queue after upload
+        setTimeout(() => {
+            fileUpload.clearUploadQueue();
+        }, 2000);
+    },
+    
+    clearUploadQueue: () => {
+        AppState.uploadQueue = [];
+        fileUpload.updateQueueDisplay();
+        console.log('Upload queue cleared');
+    },
+    
+    generateId: () => {
+        return Math.random().toString(36).substr(2, 9);
+    },
+    
+    formatFileSize: (bytes) => {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     }
 };
 
@@ -268,4 +398,8 @@ document.addEventListener('DOMContentLoaded', () => {
     //initial state
     navigation.showSection('search');
     search.updateThresholdDisplay();
-}); 
+    
+});
+
+// global functions for inline event handlers
+window.fileUpload = fileUpload;
