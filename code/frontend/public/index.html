@@ -58,6 +58,40 @@
                     <h2 class="section-title">Reverse Image Search</h2>
                     <p class="section-subtitle">Upload an image to find visually similar content</p>
                 </div>
+                
+                <div class="search-container">
+                    <div class="upload-area" id="searchUploadArea">
+                        <div class="upload-content">
+                            <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                            <h3>Drop image here or click to upload</h3>
+                            <p>Supports JPG, PNG</p>
+                            <button class="btn btn-primary">Choose File</button>
+                            <input type="file" id="searchFileInput" accept="image/*" hidden>
+                        </div>
+                    </div>
+
+                    <div class="search-options">
+                        <div class="option-group">
+                            <label for="topK">Number of results:</label>
+                            <select id="topK" class="select-input">
+                                <option value="5">5 images</option>
+                                <option value="10">10 images</option>
+                                <option value="20">20 images</option>
+                                <option value="50">50 images</option>
+                            </select>
+                        </div>
+                        <div class="option-group">
+                            <label for="similarityThreshold">Similarity threshold:</label>
+                            <input type="range" id="similarityThreshold" min="0" max="1" step="0.01" value="0.01" class="range-input">
+                            <span class="range-value">0.01</span>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary btn-large" id="searchBtn" disabled>
+                        <i class="fas fa-search"></i>
+                        Search Similar Images
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -67,6 +101,18 @@
                 <div class="section-header">
                     <h2 class="section-title">Add Images to Database</h2>
                     <p class="section-subtitle">Upload images to expand your searchable collection</p>
+                </div>
+
+                <div class="upload-container">
+                    <div class="upload-area large" id="uploadArea">
+                        <div class="upload-content">
+                            <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                            <h3>Drop images here or click to upload</h3>
+                            <p>Supports JPG, PNG</p>
+                            <button class="btn btn-secondary">Choose Files</button>
+                            <input type="file" id="uploadFileInput" accept="image/*" multiple hidden>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
