@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reverse Image Search - Visual Similarity Explorer</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="fas fa-search-plus"></i>
+                <span>ImageSearch</span>
+            </div>
+            <div class="nav-menu">
+                <a href="#search" class="nav-link active">Search</a>
+                <a href="#upload" class="nav-link">Upload</a>
+                <a href="#gallery" class="nav-link">Gallery</a>
+                <a href="#analytics" class="nav-link">Analytics</a>
+            </div>
+            <div class="nav-toggle">
+                <i class="fas fa-bars"></i>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <section id="hero" class="hero-section">
+            <div class="container">
+                <div class="hero-content">
+                    <h1 class="hero-title">Find Visually Similar Images</h1>
+                    <p class="hero-subtitle">Upload an image and discover visually similar content using deep learning-powered search</p>
+                    <div class="hero-stats">
+                        <div class="stat">
+                            <span class="stat-number">51</span>
+                            <span class="stat-label">Images Indexed</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-number">2,048</span>
+                            <span class="stat-label">Feature Dimensions</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-number">< 1s</span>
+                            <span class="stat-label">Search Time</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- search section -->
+        <section id="search" class="search-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">Reverse Image Search</h2>
+                    <p class="section-subtitle">Upload an image to find visually similar content</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- upload section -->
+        <section id="upload" class="upload-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">Add Images to Database</h2>
+                    <p class="section-subtitle">Upload images to expand your searchable collection</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- gallery sction -->
+        <section id="gallery" class="gallery-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">Image Gallery</h2>
+                    <p class="section-subtitle">Browse your image collection</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- analytics section -->
+        <section id="analytics" class="analytics-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">System Analytics</h2>
+                    <p class="section-subtitle">Database statistics and performance metrics</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h4>ImageSearch</h4>
+                    <p></p>
+                </div>
+                <div class="footer-section">
+                    <h4>Tech/h4>
+                    <ul>
+                        <li>ResNet50 Feature Extraction</li>
+                        <li>FAISS Vector Search</li>
+                        <li>SQLite Database</li>
+                        <li>Flask API</li>
+                        <li></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>Status</h4>
+                    <div class="status-indicator">
+                        <span class="status-dot active"></span>
+                        <span>System Online</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html> 
