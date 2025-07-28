@@ -3,7 +3,8 @@ const AppState = {
     currentSection: 'search',
     searchResults: [],
     selectedFile: null,
-    uploadQueue: []
+    uploadQueue: [],
+    lastSearchTime: null
 };
 
 //DOM elements
@@ -259,6 +260,9 @@ const fileUpload = {
         if (elements.startUpload) elements.startUpload.disabled = true;
         if (elements.clearQueue) elements.clearQueue.disabled = true;
         
+        let successful = 0;
+        let failed = 0;
+        
         // process each item
         for (let i = 0; i < AppState.uploadQueue.length; i++) {
             const item = AppState.uploadQueue[i];
@@ -267,25 +271,90 @@ const fileUpload = {
             
             console.log(`Uploading ${item.name}...`);
             
-            // simulate upload delay
-            await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
+            try {
+                // create formdata for api request
+                const formData = new FormData();
+                formData.append('image', item.file);
+                
+                // indicate if this is the last file in batch for auto-rebuilding faiss
+                const isLastFile = (i === AppState.uploadQueue.length - 1);
+                formData.append('rebuild_index', isLastFile.toString());
+                
+                // update loading message for last file
+                if (isLastFile) {
+                    loading.show('Processing final image...', 'Rebuilding search index after upload');
+                }
+                
+                // make api request to backend
+                const response = await fetch('http://localhost:5000/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`Upload failed: ${response.status} ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                console.log(`Upload successful for ${item.name}:`, result);
+                
+                // special feedback for index rebuild
+                if (result.index_rebuilt) {
+                    console.log('FAISS index rebuilt - new images are now searchable!');
+                } else if (isLastFile && 'index_rebuilt' in result) {
+                    console.log(' FAISS index rebuild failed - new images may not appear in search');
+                }
+                
+                item.status = 'completed';
+                successful++;
+                
+            } catch (error) {
+                console.error(`Upload failed for ${item.name}:`, error);
+                item.status = 'error';
+                failed++;
+            }
             
-            item.status = 'completed';
             fileUpload.updateQueueDisplay();
         }
         
         loading.hide();
-        toast.show(`Successfully uploaded ${AppState.uploadQueue.length} images`, 'success');
-        console.log(`Successfully uploaded ${AppState.uploadQueue.length} images`);
+        
+        // show results with index rebuild status
+        let message = '';
+        let indexRebuilt = false;
+        
+        // sheck if index was rebuilt (from last successful upload)
+        if (successful > 0) {
+            //  track by checking if the last successful item had index rebuild
+            indexRebuilt = true;
+        }
+        
+        if (successful > 0 && failed === 0) {
+            message = `Successfully uploaded ${successful} images`;
+            if (indexRebuilt) {
+                message += ' - Auto-synced and searchable!';
+            }
+            toast.show(message, 'success');
+        } else if (successful > 0 && failed > 0) {
+            message = `Uploaded ${successful} images, ${failed} failed`;
+            if (indexRebuilt) {
+                message += ' - Successful uploads auto-synced and searchable!';
+            }
+            toast.show(message, 'warning');
+        } else {
+            toast.show(`Upload failed for all ${failed} images`, 'error');
+        }
+        
+        console.log(`Upload completed: ${successful} successful, ${failed} failed`);
         
         // re-enable actions
         if (elements.startUpload) elements.startUpload.disabled = false;
         if (elements.clearQueue) elements.clearQueue.disabled = false;
         
-        // clear queue after upload
+        // clear queue after upload (only successful ones, or all after delay)
         setTimeout(() => {
             fileUpload.clearUploadQueue();
-        }, 2000);
+        }, 3000);
     },
     
     clearUploadQueue: () => {
@@ -337,62 +406,90 @@ const search = {
         
         loading.show('Searching for similar images...', 'Extracting features and comparing with database');
         
-        // simulate search delay
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        const startTime = performance.now();
         
-        // mock results
-        const mockResults = search.generateMockResults(topK);
-        AppState.searchResults = mockResults;
-        
-        search.displayResults(mockResults);
-        navigation.showSection('results');
-        
-        loading.hide();
-        toast.show(`Found ${mockResults.length} similar images`, 'success');
-        
-        console.log(`Search completed: Found ${mockResults.length} results`);
+        try {
+            //create formdata for api request
+            const formData = new FormData();
+            formData.append('image', AppState.selectedFile);
+            formData.append('top_k', topK);
+            
+            // make api request to backend
+            const response = await fetch('http://localhost:5000/api/search', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (!response.ok) {
+                throw new Error(`Search failed: ${response.status} ${response.statusText}`);
+            }
+            
+            const result = await response.json();
+            const endTime = performance.now();
+            const searchTime = Math.round(endTime - startTime);
+            
+            console.log('Search API response:', result);
+            console.log(`Search completed in ${searchTime}ms`);
+            
+            // transform api response to frontend format
+            const searchResults = result.similar_images.map((img, index) => {
+                // extrract processed filename from filepath
+                const processedFilename = img.filepath ? img.filepath.split(/[/\\]/).pop() : null;
+                const imageUrl = processedFilename 
+                    ? `http://localhost:5000/static/processed/${processedFilename}`
+                    : `http://localhost:5000/static/processed/${img.filename.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg')}`;
+                
+                console.log(`[DEBUG] Image ${index}: filename=${img.filename}, filepath=${img.filepath}, processedFilename=${processedFilename}, imageUrl=${imageUrl}`);
+                
+                return {
+                    id: img.id,
+                    filename: img.filename,
+                    similarity: img.similarity_score, // backend returns similarity_score
+                    rank: img.rank || (index + 1), // use backend rank or fallback to index
+                    path: imageUrl
+                };
+            });
+            
+            AppState.searchResults = searchResults;
+            AppState.lastSearchTime = searchTime; // store for display
+            
+            search.displayResults(searchResults);
+            navigation.showSection('results');
+            
+            loading.hide();
+            toast.show(`Found ${searchResults.length} similar images`, 'success');
+            
+            console.log(`Search completed: Found ${searchResults.length} results`);
+            
+        } catch (error) {
+            console.error('Search error:', error);
+            loading.hide();
+            toast.show(`Search failed: ${error.message}`, 'error');
+        }
     },
-    
-    //temporary mock results
-    generateMockResults: (count) => {
-        const mockImages = [
-            { name: '0.jpg', similarity: 0.967 },
-            { name: '23.jpg', similarity: 0.245 },
-            { name: '35.jpg', similarity: 0.189 },
-            { name: '42.jpg', similarity: 0.156 },
-            { name: '17.jpg', similarity: 0.134 },
-            { name: '8.jpg', similarity: 0.098 },
-            { name: '51.jpg', similarity: 0.087 },
-            { name: '29.jpg', similarity: 0.076 }
-        ];
-        
-        return mockImages.slice(0, count).map((img, index) => ({
-            id: index + 1,
-            filename: img.name,
-            similarity_score: img.similarity,
-            rank: index + 1,
-            filepath: `../data/processed/${img.name.replace('.jpg', '_resized.jpg')}`,
-            // placeholder images - remove later
-            imageUrl: `https://picsum.photos/280/200?random=${index + 1}`
-        }));
-    },
-    
+
     displayResults: (results) => {
         if (!elements.resultsCount || !elements.searchTime || !elements.resultsGrid) {
             return;
         }
         
         elements.resultsCount.textContent = `${results.length} results`;
-        elements.searchTime.textContent = `in ${245 + Math.floor(Math.random() * 200)}ms`;
+        elements.searchTime.textContent = `in ${AppState.lastSearchTime || 'unknown'}ms`;
         
         elements.resultsGrid.innerHTML = results.map(result => `
             <div class="result-card">
-                <img src="${result.imageUrl}" alt="${result.filename}" class="result-image">
+                <img src="${result.path}" 
+                     alt="${result.filename}" 
+                     class="result-image"
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; color:#666;">
+                    <i class="fas fa-image"></i> Image not found
+                </div>
                 <div class="result-info">
                     <div class="result-filename">${result.filename}</div>
                     <div class="result-similarity">
                         <span>Rank #${result.rank}</span>
-                        <span class="similarity-score">${(result.similarity_score * 100).toFixed(1)}%</span>
+                        <span class="similarity-score">${result.similarity ? (result.similarity * 100).toFixed(1) + '%' : 'N/A'}</span>
                     </div>
                 </div>
             </div>

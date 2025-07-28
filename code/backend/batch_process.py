@@ -53,7 +53,7 @@ def batch_process_images():
     successful = 0
     for i, filename in enumerate(new_images):  #process all new images
         try:
-            print(f"\n📸 Processing {i+1}/{len(new_images)}: {filename}")
+            print(f"\n Processing {i+1}/{len(new_images)}: {filename}")
             
             #define paths
             raw_path = os.path.join(raw_dir, filename)

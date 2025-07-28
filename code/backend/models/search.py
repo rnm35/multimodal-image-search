@@ -79,7 +79,14 @@ class ImageSearcher:
             #get the embedding filename for this faiss index position
             embedding_dir = os.path.join(self.base_dir, 'data', 'faiss_index')
             embedding_files = [f for f in os.listdir(embedding_dir) if f.endswith('.npy')]
-            embedding_files.sort()  #same order as faiss index building
+            
+            #sort numerically instead of alphabetically to match index building
+            #etract numeric part for sorting
+            try:
+                embedding_files.sort(key=lambda f: int(os.path.splitext(f)[0]))
+            except ValueError:
+                #allback to alphabetical if non-numeric files exist
+                embedding_files.sort()
             
             if index_id >= len(embedding_files):
                 print(f"[DEBUG] Index {index_id} out of range (max: {len(embedding_files)-1})")
