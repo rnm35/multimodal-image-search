@@ -34,7 +34,13 @@ const elements = {
     resultsCount: document.getElementById('resultsCount'),
     searchTime: document.getElementById('searchTime'),
     queryImage: document.getElementById('queryImage'),
-    queryImageName: document.getElementById('queryImageName')
+    queryImageName: document.getElementById('queryImageName'),
+    
+    //loading and notifications
+    loadingOverlay: document.getElementById('loadingOverlay'),
+    loadingText: document.getElementById('loadingText'),
+    loadingDetails: document.getElementById('loadingDetails'),
+    toastContainer: document.getElementById('toastContainer')
 };
 
 const navigation = {
@@ -81,6 +87,13 @@ const navigation = {
         const targetSection = document.getElementById(sectionId);
         if (targetSection) {
             targetSection.style.display = 'block';
+        }
+        
+        // special handling for different sections
+        switch(sectionId) {
+            case 'analytics':
+                analytics.updateStats();
+                break;
         }
         
         console.log(`Navigated to section: ${sectionId}`);
@@ -142,7 +155,7 @@ const fileUpload = {
         
         const file = files[0];
         if (!file.type.startsWith('image/')) {
-            alert('Please select an image file');
+            toast.show('Please select an image file', 'error');
             return;
         }
         
@@ -159,6 +172,7 @@ const fileUpload = {
                 elements.queryImageName.textContent = file.name;
             }
             elements.searchBtn.disabled = false;
+            toast.show('Image selected for search', 'success');
             console.log('Search file selected:', file.name);
         };
         reader.readAsDataURL(file);
@@ -169,7 +183,7 @@ const fileUpload = {
             if (file.type.startsWith('image/')) {
                 fileUpload.addToQueue(file);
             } else {
-                alert(`Skipped ${file.name} - not an image`);
+                toast.show(`Skipped ${file.name} - not an image`, 'warning');
             }
         });
         
@@ -195,6 +209,7 @@ const fileUpload = {
         reader.readAsDataURL(file);
         
         AppState.uploadQueue.push(queueItem);
+        toast.show(`Added ${file.name} to upload queue`, 'info');
         console.log(`Added ${file.name} to upload queue`);
     },
     
@@ -238,6 +253,8 @@ const fileUpload = {
         
         console.log('Starting batch upload process...');
         
+        loading.show('Uploading images...', 'Processing your images and extracting features');
+        
         // disable actions during upload
         if (elements.startUpload) elements.startUpload.disabled = true;
         if (elements.clearQueue) elements.clearQueue.disabled = true;
@@ -257,6 +274,8 @@ const fileUpload = {
             fileUpload.updateQueueDisplay();
         }
         
+        loading.hide();
+        toast.show(`Successfully uploaded ${AppState.uploadQueue.length} images`, 'success');
         console.log(`Successfully uploaded ${AppState.uploadQueue.length} images`);
         
         // re-enable actions
@@ -307,7 +326,7 @@ const search = {
     
     performSearch: async () => {
         if (!AppState.selectedFile) {
-            alert('Please select an image first');
+            toast.show('Please select an image first', 'error');
             return;
         }
         
@@ -316,11 +335,9 @@ const search = {
         
         console.log('Starting search...', { topK, threshold, file: AppState.selectedFile.name });
         
-        // show loading state
-        elements.searchBtn.disabled = true;
-        elements.searchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
+        loading.show('Searching for similar images...', 'Extracting features and comparing with database');
         
-        // simulate search delay - remove later?
+        // simulate search delay
         await new Promise(resolve => setTimeout(resolve, 1500));
         
         // mock results
@@ -330,9 +347,8 @@ const search = {
         search.displayResults(mockResults);
         navigation.showSection('results');
         
-        // reset button
-        elements.searchBtn.disabled = false;
-        elements.searchBtn.innerHTML = '<i class="fas fa-search"></i> Search Similar Images';
+        loading.hide();
+        toast.show(`Found ${mockResults.length} similar images`, 'success');
         
         console.log(`Search completed: Found ${mockResults.length} results`);
     },
@@ -388,17 +404,119 @@ const search = {
     }
 };
 
+// toast notification system
+const toast = {
+    show: (message, type = 'info', duration = 3000) => {
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast ${type}`;
+        toastEl.innerHTML = `
+            <i class="fas fa-${toast.getIcon(type)}"></i>
+            <span>${message}</span>
+        `;
+        
+        if (elements.toastContainer) {
+            elements.toastContainer.appendChild(toastEl);
+        }
+        
+        setTimeout(() => {
+            toastEl.style.animation = 'slideOut 0.3s ease-in forwards';
+            setTimeout(() => toastEl.remove(), 300);
+        }, duration);
+    },
+    
+    getIcon: (type) => {
+        const icons = {
+            success: 'check-circle',
+            error: 'exclamation-circle',
+            info: 'info-circle',
+            warning: 'exclamation-triangle'
+        };
+        return icons[type] || 'info-circle';
+    }
+};
+
+// loading management
+const loading = {
+    show: (text = 'Processing...', details = 'Please wait while we process your request') => {
+        if (elements.loadingText) elements.loadingText.textContent = text;
+        if (elements.loadingDetails) elements.loadingDetails.textContent = details;
+        if (elements.loadingOverlay) elements.loadingOverlay.style.display = 'flex';
+    },
+    
+    hide: () => {
+        if (elements.loadingOverlay) elements.loadingOverlay.style.display = 'none';
+    }
+};
+
+// analytics management
+const analytics = {
+    init: () => {
+        // update stats periodically
+        setInterval(() => {
+            if (AppState.currentSection === 'analytics') {
+                analytics.updateStats();
+            }
+        }, 5000);
+    },
+    
+    updateStats: () => {
+        // simulate real-time data updates
+        const stats = {
+            totalImages: 51 + Math.floor(Math.random() * 10),
+            storageUsed: `${(125 + Math.random() * 50).toFixed(1)} MB`,
+            indexSize: `${(2.5 + Math.random() * 1).toFixed(1)} MB`,
+            avgSearchTime: `${(245 + Math.floor(Math.random() * 100))} ms`,
+            cacheHitRate: `${(87 + Math.floor(Math.random() * 10))}%`,
+            memoryUsage: `${(156 + Math.floor(Math.random() * 50))} MB`
+        };
+        
+        Object.entries(stats).forEach(([key, value]) => {
+            const element = document.getElementById(key);
+            if (element) {
+                element.textContent = value;
+            }
+        });
+        
+        // update recent activity
+        analytics.updateRecentActivity();
+    },
+    
+    updateRecentActivity: () => {
+        const activities = [
+            { time: `${Math.floor(Math.random() * 10) + 1} min ago`, desc: `Search completed (${Math.floor(Math.random() * 8) + 1} results)` },
+            { time: `${Math.floor(Math.random() * 30) + 10} min ago`, desc: `Image uploaded: nature_${String(Math.floor(Math.random() * 100)).padStart(3, '0')}.jpg` },
+            { time: `${Math.floor(Math.random() * 3) + 1} hour ago`, desc: `Index rebuilt (${51 + Math.floor(Math.random() * 10)} images)` }
+        ];
+        
+        const activityContainer = document.getElementById('recentActivity');
+        if (activityContainer) {
+            activityContainer.innerHTML = activities.map(activity => `
+                <div class="activity-item">
+                    <span class="activity-time">${activity.time}</span>
+                    <span class="activity-desc">${activity.desc}</span>
+                </div>
+            `).join('');
+        }
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
     navigation.init();
     fileUpload.init();
     search.init();
+    analytics.init();
     
     //initial state
     navigation.showSection('search');
     search.updateThresholdDisplay();
     
+    // show welcome message
+    setTimeout(() => {
+        toast.show('Welcome to ImageSearch! Upload an image to get started.', 'info', 4000);
+    }, 1000);
+
 });
 
 // global functions for inline event handlers
