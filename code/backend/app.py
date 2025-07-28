@@ -1,9 +1,29 @@
-from flask import Flask
+import os
+# fix openmp conflict on Windows
+os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
+
+import os
+from flask import Flask, send_from_directory
+from flask_cors import CORS
 from api.routes import api_bp
 
 def create_app():
     app = Flask(__name__)
+    CORS(app)
     app.register_blueprint(api_bp, url_prefix="/api")
+    
+    #serve processed images statically
+    @app.route('/static/processed/<filename>')
+    def serve_processed_image(filename):
+        processed_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'processed'))
+        return send_from_directory(processed_dir, filename)
+    
+    #serve raw images statically for debugging
+    @app.route('/static/raw/<filename>')
+    def serve_raw_image(filename):
+        raw_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'raw'))
+        return send_from_directory(raw_dir, filename)
+    
     return app
 
 if __name__ == "__main__":

@@ -1,21 +1,29 @@
 import os
 import numpy as np
 import faiss
+from .sync_database import sync_database_with_files, get_database_stats
 
 EMBEDDING_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../data/faiss_index'))
 INDEX_PATH = os.path.join(EMBEDDING_DIR, 'index.faiss')
 
 def get_embedding_files():
-    """Get all .npy embedding files in the directory."""
+    #get all .npy embedding files in the directory
     if not os.path.exists(EMBEDDING_DIR):
         return []
     
     embedding_files = [f for f in os.listdir(EMBEDDING_DIR) if f.endswith('.npy')]
-    embedding_files.sort() 
+    
+    #sort numerically instead of alphabetically to ensure proper order
+    #extract numeric part for sorting
+    try:
+        embedding_files.sort(key=lambda f: int(os.path.splitext(f)[0]))
+    except ValueError:
+        #fallback to alphabetical if non-numeric files exist
+        embedding_files.sort()
     return embedding_files
 
 def load_embeddings():
-    """Load and stack all embeddings from .npy files."""
+    #load and stack all embeddings from .npy files
     embedding_files = get_embedding_files()
     
     if not embedding_files:
@@ -34,28 +42,38 @@ def load_embeddings():
     return embeddings
 
 def build_and_save_index():
-    """Build FAISS index from embeddings and save to disk."""
-    #load embeddings
+    # automatically sync database with existing files
+    print("[INFO] Auto-syncing database before rebuilding index...")
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
+    db_synced = sync_database_with_files(base_dir)
+    
+    # database stats
+    db_count = get_database_stats(base_dir)
+    print(f"[INFO] Database contains {db_count} image records")
+    
     embeddings = load_embeddings()
     
-    #build FAISS index
+    #build faiss index
     index = faiss.IndexFlatL2(embeddings.shape[1])
     index.add(embeddings.astype(np.float32))
     
-    #ensure directory exists
+    # save index
     os.makedirs(os.path.dirname(INDEX_PATH), exist_ok=True)
-    
-    #save the index to disk
     faiss.write_index(index, INDEX_PATH)
-    print(f"FAISS index saved to {INDEX_PATH}")
+    
+    print(f"[INFO] FAISS index saved to {INDEX_PATH}")
+    print(f"[INFO] Index contains {embeddings.shape[0]} vectors")
+    
+    if db_synced:
+        print("[INFO] Database and FAISS index are now fully synchronized!")
+    
     return index
 
 def index_exists():
-    """Check if FAISS index file exists."""
     return os.path.exists(INDEX_PATH)
 
 def is_index_outdated():
-    """Check if index is older than any embedding files."""
+    #check if index is older than any embedding files
     if not index_exists():
         return True
     
@@ -70,7 +88,7 @@ def is_index_outdated():
     return False
 
 def ensure_index_exists():
-    """Ensure FAISS index exists and is up to date."""
+    #ensure FAISS index exists and is up to date
     if not index_exists():
         print("FAISS index not found. Building new index...")
         return build_and_save_index()

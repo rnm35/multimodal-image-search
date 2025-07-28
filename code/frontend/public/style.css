@@ -651,6 +651,11 @@ section {
     color: white;
 }
 
+.queue-item-status.error {
+    background-color: var(--error-color);
+    color: white;
+}
+
 .queue-actions {
     display: flex;
     gap: var(--spacing-md);
