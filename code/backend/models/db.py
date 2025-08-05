@@ -1,5 +1,6 @@
 import sqlite3
 import os
+from datetime import datetime
 
 #database setup
 def init_db():
@@ -14,21 +15,156 @@ def init_db():
     conn = sqlite3.connect(db_path)
     c = conn.cursor()
 
-    #expand with additional metadata later
     c.execute('''
         CREATE TABLE IF NOT EXISTS images (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT,
-            filepath TEXT,
+            filename TEXT NOT NULL,
+            filepath TEXT NOT NULL,
             embedding_path TEXT,
-            caption TEXT
+            
+            -- Caption Management --
+            caption TEXT,                   -- original manual caption field (backward compatibility)
+            auto_caption TEXT,              -- auto-generated caption from blip
+            manual_caption TEXT,            -- user-edited caption (overrides auto)
+            caption_confidence REAL,        -- confidence score for auto-generated caption
+            
+            -- Classification & Tagging (Future CLIP Integration) --
+            classification_tags TEXT,       -- json array of classification tags
+            primary_category TEXT,          -- main category classification
+            classification_confidence REAL, -- confidence score for classification
+            
+            -- Embeddings (Multiple Types) --
+            resnet_embedding_path TEXT,     -- resnet50 embedding path (current system)
+            clip_embedding_path TEXT,       -- clip embedding path (future)
+            
+            -- Metadata Timestamps --
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            caption_generated_at TIMESTAMP,     -- when auto-caption was generated
+            classification_generated_at TIMESTAMP, -- when classification was done
+            last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            
+            -- Quality & Processing Flags --
+            processing_status TEXT DEFAULT 'pending',  -- pending, processing, completed, error
+            quality_score REAL,             -- overall image quality assessment
+            has_faces BOOLEAN DEFAULT 0,    -- face detection flag
+            has_text BOOLEAN DEFAULT 0,     -- text detection flag
+            
+            -- Search & Discovery --
+            search_keywords TEXT,           -- extracted keywords for search
+            dominant_colors TEXT,           -- json array of dominant colors
+            image_complexity REAL           -- complexity score for processing optimisation
         )
     ''')
-
+    
+    #indexes for improved query performance
+    c.execute('CREATE INDEX IF NOT EXISTS idx_filename ON images(filename)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_primary_category ON images(primary_category)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_processing_status ON images(processing_status)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_created_at ON images(created_at)')
+    
+    #add new columns to existing tables if they don't exist
+    _migrate_existing_schema(c)
+    
     conn.commit()
     conn.close()
-    print("Database initialized at", db_path)
+    print(f"Database initialized with enhanced schema at: {db_path}")
 
+def _migrate_existing_schema(cursor):
+    #safely adds new columns to existing databases without affecting current data
+
+    # get existing columns
+    cursor.execute("PRAGMA table_info(images)")
+    existing_columns = [column[1] for column in cursor.fetchall()]
+    
+    # new columns to add for blip/clip support
+    new_columns = [
+        ('auto_caption', 'TEXT'),
+        ('manual_caption', 'TEXT'),
+        ('caption_confidence', 'REAL'),
+        ('classification_tags', 'TEXT'),
+        ('primary_category', 'TEXT'),
+        ('classification_confidence', 'REAL'),
+        ('resnet_embedding_path', 'TEXT'),
+        ('clip_embedding_path', 'TEXT'),
+        ('caption_generated_at', 'TIMESTAMP'),
+        ('classification_generated_at', 'TIMESTAMP'),
+        ('last_updated', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP'),
+        ('processing_status', 'TEXT DEFAULT "pending"'),
+        ('quality_score', 'REAL'),
+        ('has_faces', 'BOOLEAN DEFAULT 0'),
+        ('has_text', 'BOOLEAN DEFAULT 0'),
+        ('search_keywords', 'TEXT'),
+        ('dominant_colors', 'TEXT'),
+        ('image_complexity', 'REAL')
+    ]
+    
+    # add missing columns
+    for column_name, column_type in new_columns:
+        if column_name not in existing_columns:
+            try:
+                cursor.execute(f'ALTER TABLE images ADD COLUMN {column_name} {column_type}')
+                print(f"Added column: {column_name}")
+            except sqlite3.OperationalError as e:
+                # column might already exist or other error
+                print(f"Note: Could not add column {column_name}: {e}")
+
+def get_db_path():
+
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    return os.path.join(base_dir, "data", "image_metadata.db")
+
+def update_caption_metadata(image_id, auto_caption, confidence=None):
+    #update auto-generated caption for specific image
+
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''
+        UPDATE images 
+        SET auto_caption = ?, 
+            caption_confidence = ?, 
+            caption_generated_at = CURRENT_TIMESTAMP,
+            last_updated = CURRENT_TIMESTAMP
+        WHERE id = ?
+    ''', (auto_caption, confidence, image_id))
+    
+    conn.commit()
+    conn.close()
+
+def update_processing_status(image_id, status):
+    #update processing status of an image
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''
+        UPDATE images 
+        SET processing_status = ?, 
+            last_updated = CURRENT_TIMESTAMP
+        WHERE id = ?
+    ''', (status, image_id))
+    
+    conn.commit()
+    conn.close()
+
+def get_images_needing_captions():
+    #get list of images that need auto-caption generation.
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''
+        SELECT id, filepath 
+        FROM images 
+        WHERE auto_caption IS NULL 
+           OR auto_caption = ""
+        ORDER BY created_at DESC
+    ''')
+    
+    results = c.fetchall()
+    conn.close()
+    return results
 
 if __name__ == "__main__":
     init_db()
