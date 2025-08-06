@@ -8,68 +8,94 @@ from models.extract import extract_features
 from models.search import search_similar_images
 from models.build_faiss_index import build_and_save_index
 from models.sync_database import sync_database_with_files
+from models.caption import caption_image, get_captioner
+from models.db import update_caption_metadata, update_processing_status
 
 api_bp = Blueprint("api", __name__)
 
-#paths - test absolute & diff configs
+#path configurs
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'data', 'raw')
 PROCESSED_FOLDER = os.path.join(BASE_DIR, 'data', 'processed')
 EMBEDDING_FOLDER = os.path.join(BASE_DIR, 'data', 'faiss_index')
 DB_PATH = 'code/data/image_metadata.db'
 
-#remove later
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(PROCESSED_FOLDER, exist_ok=True)
 os.makedirs(EMBEDDING_FOLDER, exist_ok=True)
 
-#check if server is running - remove later
 @api_bp.route("/ping", methods=["GET"])
 def ping():
-    return jsonify({"message": "A"})
+    #health check endpoint
+    return jsonify({"message": "Reverse Image Search API is running", "status": "healthy"})
 
 @api_bp.route('/upload', methods=['POST'])
 def upload_image():
-    #validate
+    #validate and save image -> preprocess -> extract resnet50 -> generate captions -> store metadata -> rebuild indext
     if 'image' not in request.files:
         return jsonify({'error': 'No file provided'}), 400
     
     file = request.files['image']
     filename = secure_filename(file.filename)
-
+    
+    #generate file paths
     raw_path = os.path.abspath(os.path.join(UPLOAD_FOLDER, filename))
     processed_path = os.path.abspath(os.path.join(PROCESSED_FOLDER, f"{os.path.splitext(filename)[0]}_resized.jpg"))
     embedding_path = os.path.join(EMBEDDING_FOLDER, f"{os.path.splitext(filename)[0]}.npy")
-
+    
     file.save(raw_path)
-
+    
     try:
-        #preprocess and resize
+        #step 1 image preprocessing
+        print(f"[INFO] Processing uploaded image: {filename}")
         resize_image(raw_path, processed_path)
-
-        #extract feature vector
+        
+        #step 2 feature extraction
         features = extract_features(processed_path)
-        np.save(embedding_path, features) #save to .npy file
-
-        #insert metadata into db
+        np.save(embedding_path, features)
+        
+        #step 3 generate automatic caption using BLIP
+        auto_caption = None
+        caption_confidence = None
+        
         try:
-            print(f"[DEBUG] Inserting into database: {filename}")
+            print(f"[INFO] Generating automatic caption for: {filename}")
+            auto_caption = caption_image(processed_path)  #use processed image for better quality
+            caption_confidence = 0.85  #placeholder - enhance with actual confidence scoring later
+            print(f"[INFO] Generated caption: '{auto_caption}'")
+            
+        except Exception as caption_error:
+            print(f"[WARNING] Caption generation failed for {filename}: {caption_error}")
+            #continue with upload even if captioning fails
+            auto_caption = ""
+            caption_confidence = 0.0
+        
+        #step 4 database insertion with caption metadata
+        try:
+            print(f"[DEBUG] Inserting enhanced metadata into database: {filename}")
             conn = sqlite3.connect(DB_PATH)
             c = conn.cursor()
             
-            #check if filename already exists
             c.execute('SELECT COUNT(*) FROM images WHERE filename = ?', (filename,))
             exists = c.fetchone()[0]
             
             if exists > 0:
                 print(f"[WARNING] Image {filename} already exists in database, skipping insert")
             else:
+                #insertion with BLIP caption data
                 c.execute('''
-                    INSERT INTO images (filename, filepath, embedding_path, caption)
-                    VALUES (?, ?, ?, ?)
-                ''', (filename, processed_path, embedding_path, ''))
+                    INSERT INTO images (
+                        filename, filepath, embedding_path, 
+                        auto_caption, caption_confidence, 
+                        processing_status, resnet_embedding_path
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    filename, processed_path, embedding_path,
+                    auto_caption, caption_confidence,
+                    'completed', embedding_path  #resnet_embedding_path same as embedding_path for now
+                ))
                 conn.commit()
-                print(f"[DEBUG] Successfully inserted {filename} into database")
+                print(f"[DEBUG] Successfully inserted {filename} with auto-caption into database")
             
             conn.close()
             
@@ -77,9 +103,9 @@ def upload_image():
             print(f"[ERROR] Database insertion failed for {filename}: {db_error}")
             if 'conn' in locals():
                 conn.close()
-            #continue processing, don't fail the upload
+            #continue processing - don't fail the upload
         
-        #check if faiss index needs rebuilding for batch uploads
+        #step 5 faiss index rebuilding
         rebuild_index = request.form.get('rebuild_index', 'false').lower() == 'true'
         index_rebuilt = False
         
@@ -92,12 +118,15 @@ def upload_image():
                 print("[INFO] FAISS index rebuilt successfully with auto-sync!")
             except Exception as rebuild_error:
                 print(f"[ERROR] Failed to rebuild FAISS index: {rebuild_error}")
-                # don't fail  upload if index rebuild fails
+                #don't fail upload if index rebuild fails
         
+        # enhanced response with caption data
         response_data = {
-            'message': 'Upload, resize, feature extraction, and metadata storage successful',
+            'message': 'Upload, resize, feature extraction, and caption generation successful',
             'resized_path': processed_path,
-            'embedding_path': embedding_path
+            'embedding_path': embedding_path,
+            'auto_caption': auto_caption,
+            'caption_confidence': caption_confidence
         }
         
         if rebuild_index:
@@ -108,21 +137,194 @@ def upload_image():
                 response_data['message'] += ' but FAISS index rebuild failed'
         
         return jsonify(response_data)
-
+        
     except Exception as e:
-        #debugging - can remove later
-        print(f"[ERROR] {str(e)}")
+        #error handling with cleanup
+        print(f"[ERROR] Upload processing failed for {filename}: {str(e)}")
         print(f"[DEBUG] raw_path: {raw_path}")
         print(f"[DEBUG] processed_path: {processed_path}")
         print(f"[DEBUG] embedding_path: {embedding_path}")
         return jsonify({'error': str(e)}), 500
 
+@api_bp.route('/caption', methods=['POST'])
+def caption_endpoint():
+    #generate captions for uploaded images without full processing
+    #regenerate captions with different prompts
+    #batch caption generation for existing images
+    try:
+        #handle different input methods
+        image_path = None
+        image_id = None
+        
+        #method 1 upload new image for captioning
+        if 'image' in request.files:
+            file = request.files['image']
+            filename = secure_filename(file.filename)
+            
+            # Save to temporary location
+            temp_path = os.path.join(UPLOAD_FOLDER, f"temp_caption_{filename}")
+            file.save(temp_path)
+            image_path = temp_path
+            
+        #method 2 use existing image by database ID
+        elif 'image_id' in request.form:
+            image_id = int(request.form['image_id'])
+            
+            #get image path from database
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute('SELECT filepath FROM images WHERE id = ?', (image_id,))
+            result = c.fetchone()
+            conn.close()
+            
+            if not result:
+                return jsonify({'error': f'Image with ID {image_id} not found'}), 404
+            
+            image_path = result[0]
+            
+        else:
+            return jsonify({'error': 'Either image file or image_id must be provided'}), 400
+        
+        #get optional parameters
+        prompt = request.form.get('prompt', None)
+        max_length = int(request.form.get('max_length', 50))
+        
+        #generate caption
+        print(f"[INFO] Generating caption for image: {image_path}")
+        print(f"[INFO] Prompt: {prompt if prompt else 'None (unconditional)'}")
+        
+        caption = caption_image(image_path, prompt, max_length)
+        
+        #update database if this was for an existing image
+        if image_id:
+            update_caption_metadata(image_id, caption, confidence=0.85)
+            print(f"[INFO] Updated database record {image_id} with new caption")
+        
+        #clean up temporary file if created
+        if 'image' in request.files and os.path.exists(image_path):
+            os.remove(image_path)
+        
+        response_data = {
+            'caption': caption,
+            'prompt': prompt,
+            'max_length': max_length,
+            'image_id': image_id,
+            'message': 'Caption generated successfully'
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Caption generation failed: {str(e)}")
+        return jsonify({'error': f'Caption generation failed: {str(e)}'}), 500
+
+@api_bp.route('/caption/batch', methods=['POST'])
+def batch_caption_endpoint():
+    #batch caption generation for multiple existing images.
+    try:
+        regenerate = request.form.get('regenerate', 'false').lower() == 'true'
+        prompt = request.form.get('prompt', None)
+        limit = int(request.form.get('limit', 10))
+        
+        #get images that need captions
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        if regenerate:
+            #regenerate captions for all images
+            c.execute('''
+                SELECT id, filepath, filename 
+                FROM images 
+                WHERE filepath IS NOT NULL 
+                ORDER BY created_at DESC 
+                LIMIT ?
+            ''', (limit,))
+        else:
+            # only process images without captions
+            c.execute('''
+                SELECT id, filepath, filename 
+                FROM images 
+                WHERE (auto_caption IS NULL OR auto_caption = "") 
+                  AND filepath IS NOT NULL 
+                ORDER BY created_at DESC 
+                LIMIT ?
+            ''', (limit,))
+        
+        images_to_process = c.fetchall()
+        conn.close()
+        
+        if not images_to_process:
+            return jsonify({
+                'message': 'No images found that need captioning',
+                'processed': 0,
+                'total': 0
+            })
+        
+        #process each image
+        results = []
+        successful = 0
+        failed = 0
+        
+        print(f"[INFO] Starting batch caption generation for {len(images_to_process)} images...")
+        
+        for i, (img_id, filepath, filename) in enumerate(images_to_process, 1):
+            try:
+                print(f"[INFO] [{i}/{len(images_to_process)}] Processing {filename}...")
+                
+                #update status to processing
+                update_processing_status(img_id, 'processing')
+                
+                #generate caption
+                caption = caption_image(filepath, prompt)
+                
+                #update database with caption
+                update_caption_metadata(img_id, caption, confidence=0.85)
+                update_processing_status(img_id, 'completed')
+                
+                results.append({
+                    'id': img_id,
+                    'filename': filename,
+                    'caption': caption,
+                    'status': 'success'
+                })
+                
+                successful += 1
+                print(f"[INFO] [{i}/{len(images_to_process)}] Success: '{caption}'")
+                
+            except Exception as e:
+                print(f"[ERROR] [{i}/{len(images_to_process)}] Failed to caption {filename}: {e}")
+                update_processing_status(img_id, 'error')
+                
+                results.append({
+                    'id': img_id,
+                    'filename': filename,
+                    'caption': None,
+                    'status': 'error',
+                    'error': str(e)
+                })
+                
+                failed += 1
+        
+        response_data = {
+            'message': f'Batch captioning completed: {successful} successful, {failed} failed',
+            'processed': len(images_to_process),
+            'successful': successful,
+            'failed': failed,
+            'results': results,
+            'prompt': prompt
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Batch caption generation failed: {str(e)}")
+        return jsonify({'error': f'Batch caption generation failed: {str(e)}'}), 500
+
 @api_bp.route('/search', methods=['POST'])
 def search_images():
-    
-    #search for similar images: upload > extract > search > return top-k
-    
-    #validate request
+    #enhanced image similarity search endpoint with caption display.
+    #upload and preprocess query image -> xtract features and search index -> return results with metadata including auto-captions
+  
     if 'image' not in request.files:
         return jsonify({'error': 'No file provided'}), 400
     
@@ -130,38 +332,75 @@ def search_images():
     if file.filename == '':
         return jsonify({'error': 'No file selected'}), 400
     
-    #get top_k parameter (default: 5)
+    #get parameters
     top_k = request.form.get('top_k', 5, type=int)
-    if top_k <= 0 or top_k > 50:  # reasonable limits - expand?
+    if top_k <= 0 or top_k > 50:
         return jsonify({'error': 'top_k must be between 1 and 50'}), 400
     
     filename = secure_filename(file.filename)
     
-    #create temporary paths for query image
+    # temporary paths for query image
     query_raw_path = os.path.join(UPLOAD_FOLDER, f"query_{filename}")
     query_processed_path = os.path.join(PROCESSED_FOLDER, f"query_{os.path.splitext(filename)[0]}_resized.jpg")
     
     try:
-        #save uploaded query image
+        #dave and preprocess query image
         file.save(query_raw_path)
-        
-        #preprocess query image
         resize_image(query_raw_path, query_processed_path)
         
-        # search for similar images
+        #dearch for similar images
         similar_images = search_similar_images(query_processed_path, top_k)
         
-        #clean up temporary files
+        #enhance results with caption data from database
+        enhanced_results = []
+        if similar_images:
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            
+            for result in similar_images:
+                #get additional metadata including captions
+                c.execute('''
+                    SELECT auto_caption, manual_caption, caption_confidence, 
+                           primary_category, processing_status
+                    FROM images 
+                    WHERE filename = ?
+                ''', (result.get('filename', '')))
+                
+                metadata = c.fetchone()
+                
+                #add caption information to result
+                if metadata:
+                    auto_caption, manual_caption, caption_conf, category, status = metadata
+                    result['auto_caption'] = auto_caption or ""
+                    result['manual_caption'] = manual_caption or ""
+                    result['display_caption'] = manual_caption or auto_caption or ""  #prioritize manual
+                    result['caption_confidence'] = caption_conf
+                    result['category'] = category
+                    result['processing_status'] = status
+                else:
+                    #fallback for images without enhanced metadata
+                    result['auto_caption'] = ""
+                    result['manual_caption'] = ""
+                    result['display_caption'] = ""
+                    result['caption_confidence'] = None
+                    result['category'] = None
+                    result['processing_status'] = 'unknown'
+                
+                enhanced_results.append(result)
+            
+            conn.close()
+        
+        # clean up temporary files
         if os.path.exists(query_raw_path):
             os.remove(query_raw_path)
         if os.path.exists(query_processed_path):
             os.remove(query_processed_path)
         
         return jsonify({
-            'message': f'Found {len(similar_images)} similar images',
+            'message': f'Found {len(enhanced_results)} similar images',
             'query_filename': filename,
             'top_k': top_k,
-            'similar_images': similar_images
+            'similar_images': enhanced_results
         })
         
     except FileNotFoundError as e:
@@ -199,8 +438,7 @@ def sync_database():
             return jsonify({
                 'message': 'Database was already in sync',
                 'status': 'success'
-            })
-        
+            })   
     except Exception as e:
         print(f"[ERROR] Failed to sync database: {e}")
         return jsonify({
