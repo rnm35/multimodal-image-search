@@ -18,6 +18,7 @@
             <div class="nav-menu">
                 <a href="#search" class="nav-link active">Search</a>
                 <a href="#upload" class="nav-link">Upload</a>
+                <a href="#captions" class="nav-link">Captions</a>
                 <a href="#gallery" class="nav-link">Gallery</a>
                 <a href="#analytics" class="nav-link">Analytics</a>
             </div>
@@ -155,7 +156,103 @@
             </div>
         </section>
 
-        <!-- gallery sction -->
+        <!-- captions section -->
+        <section id="captions" class="captions-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">AI Caption Management</h2>
+                    <p class="section-subtitle">Generate and manage automatic image captions using BLIP</p>
+                </div>
+
+                <div class="captions-container">
+                    <!-- batch caption generation -->
+                    <div class="caption-actions">
+                        <div class="action-card">
+                            <div class="card-header">
+                                <h3><i class="fas fa-magic"></i> Batch Caption Generation</h3>
+                                <p>Generate captions for images that don't have them yet</p>
+                            </div>
+                            <div class="card-content">
+                                <div class="option-group">
+                                    <label for="captionLimit">Number of images to process:</label>
+                                    <select id="captionLimit" class="select-input">
+                                        <option value="10">10 images</option>
+                                        <option value="25">25 images</option>
+                                        <option value="50">50 images</option>
+                                        <option value="100">100 images</option>
+                                    </select>
+                                </div>
+                                <div class="option-group">
+                                    <label for="captionPrompt">Optional prompt (leave empty for automatic):</label>
+                                    <input type="text" id="captionPrompt" class="text-input" placeholder="e.g., 'a photography of'" />
+                                </div>
+                                <div class="option-group">
+                                    <label class="checkbox-label">
+                                        <input type="checkbox" id="regenerateAll" />
+                                        <span>Regenerate all captions (including existing ones)</span>
+                                    </label>
+                                </div>
+                                <button class="btn btn-primary" id="startBatchCaption">
+                                    <i class="fas fa-play"></i>
+                                    Start Batch Captioning
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- single image caption -->
+                        <div class="action-card">
+                            <div class="card-header">
+                                <h3><i class="fas fa-image"></i> Single Image Caption</h3>
+                                <p>Generate caption for a specific image</p>
+                            </div>
+                            <div class="card-content">
+                                <div class="upload-area small" id="captionUploadArea">
+                                    <div class="upload-content">
+                                        <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                                        <h4>Drop image here</h4>
+                                        <button class="btn btn-secondary">Choose File</button>
+                                        <input type="file" id="captionFileInput" accept="image/*" hidden>
+                                    </div>
+                                </div>
+                                <div class="option-group">
+                                    <label for="singleCaptionPrompt">Optional prompt:</label>
+                                    <input type="text" id="singleCaptionPrompt" class="text-input" placeholder="e.g., 'this is a picture of'" />
+                                </div>
+                                <button class="btn btn-primary" id="generateSingleCaption" disabled>
+                                    <i class="fas fa-magic"></i>
+                                    Generate Caption
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- caption results -->
+                    <div class="caption-results" id="captionResults" style="display: none;">
+                        <div class="section-header">
+                            <h3>Caption Generation Results</h3>
+                            <div class="results-summary" id="captionSummary"></div>
+                        </div>
+                        <div class="caption-grid" id="captionGrid">
+                            <!-- caption results will appear here -->
+                        </div>
+                    </div>
+
+                    <!-- progress indicator -->
+                    <div class="caption-progress" id="captionProgress" style="display: none;">
+                        <div class="progress-header">
+                            <h4>Generating Captions...</h4>
+                            <span id="progressText">0 / 0 completed</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                        </div>
+                        <div class="progress-details" id="progressDetails">Starting caption generation...</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- gallery section -->
         <section id="gallery" class="gallery-section">
             <div class="container">
                 <div class="section-header">
@@ -254,10 +351,10 @@
                     <h4>Tech/h4>
                     <ul>
                         <li>ResNet50 Feature Extraction</li>
+                        <li>BLIP Image Captioning</li>
                         <li>FAISS Vector Search</li>
                         <li>SQLite Database</li>
                         <li>Flask API</li>
-                        <li></li>
                     </ul>
                 </div>
                 <div class="footer-section">

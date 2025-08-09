@@ -4,7 +4,9 @@ const AppState = {
     searchResults: [],
     selectedFile: null,
     uploadQueue: [],
-    lastSearchTime: null
+    lastSearchTime: null,
+    captionFile: null,
+    captionResults: []
 };
 
 //DOM elements
@@ -41,7 +43,24 @@ const elements = {
     loadingOverlay: document.getElementById('loadingOverlay'),
     loadingText: document.getElementById('loadingText'),
     loadingDetails: document.getElementById('loadingDetails'),
-    toastContainer: document.getElementById('toastContainer')
+    toastContainer: document.getElementById('toastContainer'),
+    
+    //caption elements
+    captionUploadArea: document.getElementById('captionUploadArea'),
+    captionFileInput: document.getElementById('captionFileInput'),
+    captionLimit: document.getElementById('captionLimit'),
+    captionPrompt: document.getElementById('captionPrompt'),
+    regenerateAll: document.getElementById('regenerateAll'),
+    startBatchCaption: document.getElementById('startBatchCaption'),
+    singleCaptionPrompt: document.getElementById('singleCaptionPrompt'),
+    generateSingleCaption: document.getElementById('generateSingleCaption'),
+    captionResults: document.getElementById('captionResults'),
+    captionGrid: document.getElementById('captionGrid'),
+    captionSummary: document.getElementById('captionSummary'),
+    captionProgress: document.getElementById('captionProgress'),
+    progressText: document.getElementById('progressText'),
+    progressFill: document.getElementById('progressFill'),
+    progressDetails: document.getElementById('progressDetails')
 };
 
 const navigation = {
@@ -305,6 +324,13 @@ const fileUpload = {
                     console.log(' FAISS index rebuild failed - new images may not appear in search');
                 }
                 
+                // display auto-generated caption if available
+                if (result.auto_caption) {
+                    console.log(`Auto-generated caption for ${item.name}: "${result.auto_caption}"`);
+                    item.caption = result.auto_caption;
+                    item.caption_confidence = result.caption_confidence;
+                }
+                
                 item.status = 'completed';
                 successful++;
                 
@@ -446,7 +472,11 @@ const search = {
                     filename: img.filename,
                     similarity: img.similarity_score, // backend returns similarity_score
                     rank: img.rank || (index + 1), // use backend rank or fallback to index
-                    path: imageUrl
+                    path: imageUrl,
+                    auto_caption: img.auto_caption || "",
+                    manual_caption: img.manual_caption || "",
+                    display_caption: img.display_caption || "",
+                    caption_confidence: img.caption_confidence
                 };
             });
             
@@ -479,7 +509,7 @@ const search = {
         elements.resultsGrid.innerHTML = results.map(result => `
             <div class="result-card">
                 <img src="${result.path}" 
-                     alt="${result.filename}" 
+                     alt="${result.display_caption || result.filename}" 
                      class="result-image"
                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                 <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; color:#666;">
@@ -487,6 +517,15 @@ const search = {
                 </div>
                 <div class="result-info">
                     <div class="result-filename">${result.filename}</div>
+                    ${result.display_caption ? `
+                        <div class="result-caption">
+                            <i class="fas fa-comment"></i>
+                            <span>${result.display_caption}</span>
+                            ${result.caption_confidence ? `
+                                <span class="caption-confidence">(${(result.caption_confidence * 100).toFixed(0)}%)</span>
+                            ` : ''}
+                        </div>
+                    ` : ''}
                     <div class="result-similarity">
                         <span>Rank #${result.rank}</span>
                         <span class="similarity-score">${result.similarity ? (result.similarity * 100).toFixed(1) + '%' : 'N/A'}</span>
@@ -597,6 +636,270 @@ const analytics = {
     }
 };
 
+//caption management
+const captions = {
+    init: () => {
+        if (elements.startBatchCaption) {
+            elements.startBatchCaption.addEventListener('click', captions.startBatchGeneration);
+        }
+        if (elements.generateSingleCaption) {
+            elements.generateSingleCaption.addEventListener('click', captions.generateSingleCaption);
+        }
+        
+        // file upload for single caption
+        if (elements.captionUploadArea && elements.captionFileInput) {
+            captions.setupCaptionUpload();
+        }
+    },
+    
+    setupCaptionUpload: () => {
+        elements.captionUploadArea.addEventListener('click', () => {
+            elements.captionFileInput.click();
+        });
+        
+        elements.captionFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                AppState.captionFile = file;
+                elements.generateSingleCaption.disabled = false;
+                elements.captionUploadArea.classList.add('has-file');
+                elements.captionUploadArea.querySelector('h4').textContent = file.name;
+                console.log('Caption file selected:', file.name);
+            }
+        });
+        
+        // drag and drop for caption upload
+        elements.captionUploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            elements.captionUploadArea.classList.add('drag-over');
+        });
+        
+        elements.captionUploadArea.addEventListener('dragleave', () => {
+            elements.captionUploadArea.classList.remove('drag-over');
+        });
+        
+        elements.captionUploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            elements.captionUploadArea.classList.remove('drag-over');
+            
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                AppState.captionFile = file;
+                elements.generateSingleCaption.disabled = false;
+                elements.captionUploadArea.classList.add('has-file');
+                elements.captionUploadArea.querySelector('h4').textContent = file.name;
+                console.log('Caption file dropped:', file.name);
+            }
+        });
+    },
+    
+    startBatchGeneration: async () => {
+        const limit = parseInt(elements.captionLimit?.value || 10);
+        const prompt = elements.captionPrompt?.value?.trim() || null;
+        const regenerate = elements.regenerateAll?.checked || false;
+        
+        console.log('Starting batch caption generation...', { limit, prompt, regenerate });
+        
+        loading.show('Starting batch caption generation...', 'Analyzing images and generating captions');
+        captions.showProgress(true);
+        
+        try {
+            const formData = new FormData();
+            formData.append('limit', limit);
+            formData.append('regenerate', regenerate);
+            if (prompt) formData.append('prompt', prompt);
+            
+            const response = await fetch('http://localhost:5000/api/caption/batch', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (!response.ok) {
+                throw new Error(`Batch caption generation failed: ${response.status} ${response.statusText}`);
+            }
+            
+            const result = await response.json();
+            console.log('Batch caption result:', result);
+            
+            AppState.captionResults = result.results || [];
+            captions.displayBatchResults(result);
+            
+            loading.hide();
+            captions.showProgress(false);
+            
+            if (result.successful > 0) {
+                toast.show(`Successfully generated ${result.successful} captions!`, 'success');
+            } else {
+                toast.show('No captions were generated. Check if images need captioning.', 'warning');
+            }
+            
+        } catch (error) {
+            console.error('Batch caption generation error:', error);
+            loading.hide();
+            captions.showProgress(false);
+            toast.show(`Batch caption generation failed: ${error.message}`, 'error');
+        }
+    },
+    
+    generateSingleCaption: async () => {
+        if (!AppState.captionFile) {
+            toast.show('Please select an image first', 'error');
+            return;
+        }
+        
+        const prompt = elements.singleCaptionPrompt?.value?.trim() || null;
+        
+        console.log('Generating single caption...', { file: AppState.captionFile.name, prompt });
+        
+        loading.show('Generating caption...', 'Processing image with BLIP AI model');
+        
+        try {
+            const formData = new FormData();
+            formData.append('image', AppState.captionFile);
+            if (prompt) formData.append('prompt', prompt);
+            
+            const response = await fetch('http://localhost:5000/api/caption', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (!response.ok) {
+                throw new Error(`Caption generation failed: ${response.status} ${response.statusText}`);
+            }
+            
+            const result = await response.json();
+            console.log('Single caption result:', result);
+            
+            loading.hide();
+            
+            // display single result
+            captions.displaySingleResult(result);
+            toast.show('Caption generated successfully!', 'success');
+            
+        } catch (error) {
+            console.error('Single caption generation error:', error);
+            loading.hide();
+            toast.show(`Caption generation failed: ${error.message}`, 'error');
+        }
+    },
+    
+    displayBatchResults: (result) => {
+        if (!elements.captionResults || !elements.captionGrid || !elements.captionSummary) return;
+        
+        elements.captionSummary.innerHTML = `
+            <div class="summary-stats">
+                <span class="stat success">${result.successful} successful</span>
+                <span class="stat error">${result.failed} failed</span>
+                <span class="stat total">${result.processed} total processed</span>
+            </div>
+        `;
+        
+        elements.captionGrid.innerHTML = result.results.map(item => `
+            <div class="caption-result-card ${item.status}">
+                <div class="result-header">
+                    <span class="filename">${item.filename}</span>
+                    <span class="status-indicator">
+                        <i class="fas fa-${item.status === 'success' ? 'check-circle' : 'exclamation-circle'}"></i>
+                    </span>
+                </div>
+                <div class="caption-content">
+                    ${item.status === 'success' ? `
+                        <div class="caption-text">
+                            <i class="fas fa-comment"></i>
+                            <span>"${item.caption}"</span>
+                        </div>
+                    ` : `
+                        <div class="error-text">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span>${item.error || 'Caption generation failed'}</span>
+                        </div>
+                    `}
+                </div>
+            </div>
+        `).join('');
+        
+        elements.captionResults.style.display = 'block';
+        elements.captionResults.scrollIntoView({ behavior: 'smooth' });
+    },
+    
+    displaySingleResult: (result) => {
+        if (!elements.captionResults || !elements.captionGrid || !elements.captionSummary) return;
+        
+        elements.captionSummary.innerHTML = `
+            <div class="summary-stats">
+                <span class="stat success">Single caption generated</span>
+                ${result.prompt ? `<span class="stat info">With prompt: "${result.prompt}"</span>` : ''}
+            </div>
+        `;
+        
+        elements.captionGrid.innerHTML = `
+            <div class="caption-result-card success single-result">
+                <div class="result-header">
+                    <span class="filename">${AppState.captionFile.name}</span>
+                    <span class="status-indicator">
+                        <i class="fas fa-check-circle"></i>
+                    </span>
+                </div>
+                <div class="caption-content">
+                    <div class="caption-text">
+                        <i class="fas fa-comment"></i>
+                        <span>"${result.caption}"</span>
+                    </div>
+                    ${result.prompt ? `
+                        <div class="prompt-used">
+                            <i class="fas fa-tag"></i>
+                            <span>Prompt: "${result.prompt}"</span>
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+        
+        elements.captionResults.style.display = 'block';
+        elements.captionResults.scrollIntoView({ behavior: 'smooth' });
+    },
+    
+    showProgress: (show) => {
+        if (!elements.captionProgress) return;
+        
+        elements.captionProgress.style.display = show ? 'block' : 'none';
+        
+        if (show) {
+            // simulate progress for batch operations
+            let progress = 0;
+            const limit = parseInt(elements.captionLimit?.value || 10);
+            
+            elements.progressText.textContent = `0 / ${limit} completed`;
+            elements.progressFill.style.width = '0%';
+            elements.progressDetails.textContent = 'Initializing BLIP model...';
+            
+            const progressInterval = setInterval(() => {
+                progress += Math.random() * 10;
+                if (progress > 90) progress = 90; // cap at 90% until actual completion
+                
+                const completed = Math.floor((progress / 100) * limit);
+                elements.progressText.textContent = `${completed} / ${limit} completed`;
+                elements.progressFill.style.width = `${progress}%`;
+                elements.progressDetails.textContent = `Processing image ${completed + 1} of ${limit}...`;
+            }, 1000);
+            
+            // store interval for cleanup
+            AppState.progressInterval = progressInterval;
+        } else {
+            // complete progress and cleanup
+            if (AppState.progressInterval) {
+                clearInterval(AppState.progressInterval);
+                AppState.progressInterval = null;
+            }
+            
+            setTimeout(() => {
+                elements.progressFill.style.width = '100%';
+                elements.progressDetails.textContent = 'Caption generation completed!';
+            }, 100);
+        }
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
@@ -604,6 +907,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fileUpload.init();
     search.init();
     analytics.init();
+    captions.init();
     
     //initial state
     navigation.showSection('search');
