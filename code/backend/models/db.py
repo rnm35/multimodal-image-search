@@ -166,5 +166,139 @@ def get_images_needing_captions():
     conn.close()
     return results
 
+def update_classification_metadata(image_id, primary_category, classification_tags, confidence=None):
+    #update classification data for specific image
+    
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    #convert tags list to json string if needed
+    if isinstance(classification_tags, list):
+        import json
+        classification_tags = json.dumps(classification_tags)
+    
+    c.execute('''
+        UPDATE images 
+        SET primary_category = ?, 
+            classification_tags = ?,
+            classification_confidence = ?, 
+            classification_generated_at = CURRENT_TIMESTAMP,
+            last_updated = CURRENT_TIMESTAMP
+        WHERE id = ?
+    ''', (primary_category, classification_tags, confidence, image_id))
+    
+    conn.commit()
+    conn.close()
+
+def get_images_needing_classification():
+    #get list of images that need classification
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''
+        SELECT id, filepath, filename
+        FROM images 
+        WHERE primary_category IS NULL 
+           OR primary_category = ""
+        ORDER BY created_at DESC
+    ''')
+    
+    results = c.fetchall()
+    conn.close()
+    return results
+
+def get_images_by_category(category, limit=50):
+    #get images filtered by primary category
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    c.execute('''
+        SELECT id, filename, filepath, primary_category, 
+               classification_confidence, auto_caption
+        FROM images 
+        WHERE primary_category = ?
+        ORDER BY classification_confidence DESC, created_at DESC
+        LIMIT ?
+    ''', (category, limit))
+    
+    results = c.fetchall()
+    conn.close()
+    return results
+
+def get_classification_stats():
+    #get statistics about image classifications
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    #get category distribution
+    c.execute('''
+        SELECT primary_category, COUNT(*) as count
+        FROM images 
+        WHERE primary_category IS NOT NULL 
+          AND primary_category != ""
+        GROUP BY primary_category
+        ORDER BY count DESC
+    ''')
+    categories = c.fetchall()
+    
+    #get total counts
+    c.execute('SELECT COUNT(*) FROM images')
+    total_images = c.fetchone()[0]
+    
+    c.execute('''
+        SELECT COUNT(*) FROM images 
+        WHERE primary_category IS NOT NULL 
+          AND primary_category != ""
+    ''')
+    classified_images = c.fetchone()[0]
+    
+    conn.close()
+    
+    return {
+        'total_images': total_images,
+        'classified_images': classified_images,
+        'unclassified_images': total_images - classified_images,
+        'categories': dict(categories),
+        'classification_rate': classified_images / total_images if total_images > 0 else 0
+    }
+
+def search_by_tags(search_terms, limit=50):
+    #search images by classification tags
+    db_path = get_db_path()
+    conn = sqlite3.connect(db_path)
+    c = conn.cursor()
+    
+    #create search query for tags (simple text search in json)
+    search_conditions = []
+    params = []
+    
+    for term in search_terms:
+        search_conditions.append('classification_tags LIKE ?')
+        params.append(f'%{term}%')
+    
+    if search_conditions:
+        where_clause = ' OR '.join(search_conditions)
+        query = f'''
+            SELECT id, filename, filepath, primary_category, 
+                   classification_tags, auto_caption
+            FROM images 
+            WHERE {where_clause}
+            ORDER BY classification_confidence DESC, created_at DESC
+            LIMIT ?
+        '''
+        params.append(limit)
+        
+        c.execute(query, params)
+        results = c.fetchall()
+    else:
+        results = []
+    
+    conn.close()
+    return results
+
 if __name__ == "__main__":
     init_db()
