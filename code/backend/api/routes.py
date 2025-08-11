@@ -9,7 +9,10 @@ from models.search import search_similar_images
 from models.build_faiss_index import build_and_save_index
 from models.sync_database import sync_database_with_files
 from models.caption import caption_image, get_captioner
-from models.db import update_caption_metadata, update_processing_status
+from models.classify import classify_image, generate_tags, get_classifier
+from models.db import (update_caption_metadata, update_processing_status, 
+                      update_classification_metadata, get_images_needing_classification,
+                      get_images_by_category, get_classification_stats, search_by_tags)
 
 api_bp = Blueprint("api", __name__)
 
@@ -70,6 +73,29 @@ def upload_image():
             auto_caption = ""
             caption_confidence = 0.0
         
+        #step 3.5 generate automatic classification using CLIP
+        primary_category = None
+        classification_confidence = None
+        classification_tags = []
+        
+        try:
+            print(f"[INFO] Generating automatic classification for: {filename}")
+            classification_result = classify_image(processed_path, 'general', 3)
+            primary_category = classification_result['primary_category']
+            classification_confidence = classification_result['confidence_score']
+            
+            #generate tags
+            tags = generate_tags(processed_path, threshold=0.3)
+            classification_tags = [tag['tag'] for tag in tags[:10]]  #top 10 tags
+            
+            print(f"[INFO] Generated classification: '{primary_category}' with tags: {classification_tags[:3]}")
+            
+        except Exception as classify_error:
+            print(f"[WARNING] Classification failed for {filename}: {classify_error}")
+            #continue with upload even if classification fails
+            primary_category = "unknown"
+            classification_confidence = 0.0
+        
         #step 4 database insertion with caption metadata
         try:
             print(f"[DEBUG] Inserting enhanced metadata into database: {filename}")
@@ -82,16 +108,21 @@ def upload_image():
             if exists > 0:
                 print(f"[WARNING] Image {filename} already exists in database, skipping insert")
             else:
-                #insertion with BLIP caption data
+                #insertion with BLIP caption and CLIP classification data
+                import json
+                tags_json = json.dumps(classification_tags) if classification_tags else "[]"
+                
                 c.execute('''
                     INSERT INTO images (
                         filename, filepath, embedding_path, 
                         auto_caption, caption_confidence, 
+                        primary_category, classification_tags, classification_confidence,
                         processing_status, resnet_embedding_path
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
                     filename, processed_path, embedding_path,
                     auto_caption, caption_confidence,
+                    primary_category, tags_json, classification_confidence,
                     'completed', embedding_path  #resnet_embedding_path same as embedding_path for now
                 ))
                 conn.commit()
@@ -120,13 +151,16 @@ def upload_image():
                 print(f"[ERROR] Failed to rebuild FAISS index: {rebuild_error}")
                 #don't fail upload if index rebuild fails
         
-        # enhanced response with caption data
+        # enhanced response with caption and classification data
         response_data = {
-            'message': 'Upload, resize, feature extraction, and caption generation successful',
+            'message': 'Upload, resize, feature extraction, caption generation, and classification successful',
             'resized_path': processed_path,
             'embedding_path': embedding_path,
             'auto_caption': auto_caption,
-            'caption_confidence': caption_confidence
+            'caption_confidence': caption_confidence,
+            'primary_category': primary_category,
+            'classification_confidence': classification_confidence,
+            'tags': classification_tags[:5] if classification_tags else []  #top 5 tags in response
         }
         
         if rebuild_index:
@@ -419,6 +453,338 @@ def search_images():
             os.remove(query_processed_path)
         print(f"[ERROR] Search failed: {str(e)}")
         return jsonify({'error': f'Search failed: {str(e)}'}), 500
+
+@api_bp.route('/classify', methods=['POST'])
+def classify_endpoint():
+    #generate classification for uploaded or existing images
+    try:
+        #handle different input methods
+        image_path = None
+        image_id = None
+        
+        #method 1 upload new image for classification
+        if 'image' in request.files:
+            file = request.files['image']
+            filename = secure_filename(file.filename)
+            
+            #save to temporary location
+            temp_path = os.path.join(UPLOAD_FOLDER, f"temp_classify_{filename}")
+            file.save(temp_path)
+            image_path = temp_path
+            
+        #method 2 use existing image by database id
+        elif 'image_id' in request.form:
+            image_id = int(request.form['image_id'])
+            
+            #get image path from database
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute('SELECT filepath FROM images WHERE id = ?', (image_id,))
+            result = c.fetchone()
+            conn.close()
+            
+            if not result:
+                return jsonify({'error': f'Image with ID {image_id} not found'}), 404
+            
+            image_path = result[0]
+            
+        else:
+            return jsonify({'error': 'Either image file or image_id must be provided'}), 400
+        
+        #get optional parameters
+        category_set = request.form.get('category_set', 'general')
+        top_k = int(request.form.get('top_k', 3))
+        generate_image_tags = request.form.get('generate_tags', 'true').lower() == 'true'
+        
+        #classify image
+        print(f"[INFO] classifying image: {image_path}")
+        print(f"[INFO] category set: {category_set}, top_k: {top_k}")
+        
+        classification_result = classify_image(image_path, category_set, top_k)
+        
+        #generate tags if requested
+        tags = []
+        if generate_image_tags:
+            try:
+                print(f"[INFO] generating tags for: {image_path}")
+                tags = generate_tags(image_path)
+            except Exception as tag_error:
+                print(f"[WARNING] tag generation failed: {tag_error}")
+        
+        #update database if this was for an existing image
+        if image_id:
+            tag_list = [tag['tag'] for tag in tags]
+            update_classification_metadata(
+                image_id, 
+                classification_result['primary_category'],
+                tag_list,
+                classification_result['confidence_score']
+            )
+            print(f"[INFO] updated database record {image_id} with classification")
+        
+        #clean up temporary file if created
+        if 'image' in request.files and os.path.exists(image_path):
+            os.remove(image_path)
+        
+        response_data = {
+            'primary_category': classification_result['primary_category'],
+            'classifications': classification_result['classifications'],
+            'confidence_score': classification_result['confidence_score'],
+            'tags': tags,
+            'category_set': category_set,
+            'image_id': image_id,
+            'message': 'classification completed successfully'
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] classification failed: {str(e)}")
+        return jsonify({'error': f'classification failed: {str(e)}'}), 500
+
+@api_bp.route('/classify/batch', methods=['POST'])
+def batch_classify_endpoint():
+    #batch classification for multiple existing images
+    try:
+        regenerate = request.form.get('regenerate', 'false').lower() == 'true'
+        category_set = request.form.get('category_set', 'general')
+        limit = int(request.form.get('limit', 10))
+        generate_image_tags = request.form.get('generate_tags', 'true').lower() == 'true'
+        
+        #get images that need classification
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        if regenerate:
+            #regenerate classifications for all images
+            c.execute('''
+                SELECT id, filepath, filename 
+                FROM images 
+                WHERE filepath IS NOT NULL 
+                ORDER BY created_at DESC 
+                LIMIT ?
+            ''', (limit,))
+        else:
+            #only process images without classification
+            c.execute('''
+                SELECT id, filepath, filename 
+                FROM images 
+                WHERE (primary_category IS NULL OR primary_category = "") 
+                  AND filepath IS NOT NULL 
+                ORDER BY created_at DESC 
+                LIMIT ?
+            ''', (limit,))
+        
+        images_to_process = c.fetchall()
+        conn.close()
+        
+        if not images_to_process:
+            return jsonify({
+                'message': 'no images found that need classification',
+                'processed': 0,
+                'total': 0
+            })
+        
+        #process each image
+        results = []
+        successful = 0
+        failed = 0
+        
+        print(f"[INFO] starting batch classification for {len(images_to_process)} images...")
+        
+        for i, (img_id, filepath, filename) in enumerate(images_to_process, 1):
+            try:
+                print(f"[INFO] [{i}/{len(images_to_process)}] processing {filename}...")
+                
+                #update status to processing
+                update_processing_status(img_id, 'processing')
+                
+                #classify image
+                classification_result = classify_image(filepath, category_set)
+                
+                #generate tags if requested
+                tags = []
+                if generate_image_tags:
+                    try:
+                        tags = generate_tags(filepath)
+                    except Exception as tag_error:
+                        print(f"[WARNING] tag generation failed for {filename}: {tag_error}")
+                
+                #update database with classification
+                tag_list = [tag['tag'] for tag in tags]
+                update_classification_metadata(
+                    img_id, 
+                    classification_result['primary_category'],
+                    tag_list,
+                    classification_result['confidence_score']
+                )
+                update_processing_status(img_id, 'completed')
+                
+                results.append({
+                    'id': img_id,
+                    'filename': filename,
+                    'primary_category': classification_result['primary_category'],
+                    'confidence': classification_result['confidence_score'],
+                    'tags': [tag['tag'] for tag in tags[:5]],  #top 5 tags
+                    'status': 'success'
+                })
+                
+                successful += 1
+                print(f"[INFO] [{i}/{len(images_to_process)}] success: {classification_result['primary_category']}")
+                
+            except Exception as e:
+                print(f"[ERROR] [{i}/{len(images_to_process)}] failed to classify {filename}: {e}")
+                update_processing_status(img_id, 'error')
+                
+                results.append({
+                    'id': img_id,
+                    'filename': filename,
+                    'primary_category': None,
+                    'confidence': 0.0,
+                    'tags': [],
+                    'status': 'error',
+                    'error': str(e)
+                })
+                
+                failed += 1
+        
+        response_data = {
+            'message': f'batch classification completed: {successful} successful, {failed} failed',
+            'processed': len(images_to_process),
+            'successful': successful,
+            'failed': failed,
+            'results': results,
+            'category_set': category_set
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] batch classification failed: {str(e)}")
+        return jsonify({'error': f'batch classification failed: {str(e)}'}), 500
+
+@api_bp.route('/categories', methods=['GET'])
+def get_categories():
+    #get available classification categories and stats
+    try:
+        #get available category sets from classifier
+        classifier = get_classifier()
+        available_categories = classifier.get_available_categories()
+        
+        #get classification statistics from database
+        stats = get_classification_stats()
+        
+        response_data = {
+            'available_categories': available_categories,
+            'database_stats': stats,
+            'message': 'categories retrieved successfully'
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] failed to get categories: {str(e)}")
+        return jsonify({'error': f'failed to get categories: {str(e)}'}), 500
+
+@api_bp.route('/search/category', methods=['GET'])
+def search_by_category():
+    #search images by category
+    try:
+        category = request.args.get('category')
+        limit = int(request.args.get('limit', 20))
+        
+        if not category:
+            return jsonify({'error': 'category parameter is required'}), 400
+        
+        print(f"[INFO] searching images by category: {category}")
+        
+        #get images from database
+        images = get_images_by_category(category, limit)
+        
+        #format results
+        results = []
+        for img_id, filename, filepath, primary_category, confidence, caption in images:
+            #construct image url
+            processed_filename = filename.replace('.jpg', '_resized.jpg').replace('.png', '_resized.jpg')
+            image_url = f"http://localhost:5000/static/processed/{processed_filename}"
+            
+            results.append({
+                'id': img_id,
+                'filename': filename,
+                'filepath': filepath,
+                'primary_category': primary_category,
+                'classification_confidence': confidence,
+                'caption': caption or "",
+                'image_url': image_url
+            })
+        
+        response_data = {
+            'category': category,
+            'results': results,
+            'count': len(results),
+            'message': f'found {len(results)} images in category "{category}"'
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] category search failed: {str(e)}")
+        return jsonify({'error': f'category search failed: {str(e)}'}), 500
+
+@api_bp.route('/search/tags', methods=['GET'])
+def search_by_tags():
+    #search images by tags
+    try:
+        tags = request.args.get('tags')
+        limit = int(request.args.get('limit', 20))
+        
+        if not tags:
+            return jsonify({'error': 'tags parameter is required'}), 400
+        
+        #split tags by comma
+        search_terms = [tag.strip() for tag in tags.split(',')]
+        
+        print(f"[INFO] searching images by tags: {search_terms}")
+        
+        #get images from database
+        images = search_by_tags(search_terms, limit)
+        
+        #format results
+        results = []
+        for img_id, filename, filepath, primary_category, classification_tags, caption in images:
+            #construct image url
+            processed_filename = filename.replace('.jpg', '_resized.jpg').replace('.png', '_resized.jpg')
+            image_url = f"http://localhost:5000/static/processed/{processed_filename}"
+            
+            #parse tags json
+            try:
+                import json
+                tags_list = json.loads(classification_tags) if classification_tags else []
+            except:
+                tags_list = []
+            
+            results.append({
+                'id': img_id,
+                'filename': filename,
+                'filepath': filepath,
+                'primary_category': primary_category,
+                'tags': tags_list,
+                'caption': caption or "",
+                'image_url': image_url
+            })
+        
+        response_data = {
+            'search_terms': search_terms,
+            'results': results,
+            'count': len(results),
+            'message': f'found {len(results)} images matching tags'
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] tag search failed: {str(e)}")
+        return jsonify({'error': f'tag search failed: {str(e)}'}), 500
 
 @api_bp.route('/sync-database', methods=['POST'])
 def sync_database():
