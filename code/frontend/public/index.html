@@ -19,6 +19,7 @@
                 <a href="#search" class="nav-link active">Search</a>
                 <a href="#upload" class="nav-link">Upload</a>
                 <a href="#captions" class="nav-link">Captions</a>
+                <a href="#classify" class="nav-link">Classify</a>
                 <a href="#gallery" class="nav-link">Gallery</a>
                 <a href="#analytics" class="nav-link">Analytics</a>
             </div>
@@ -60,38 +61,143 @@
                     <p class="section-subtitle">Upload an image to find visually similar content</p>
                 </div>
                 
-                <div class="search-container">
-                    <div class="upload-area" id="searchUploadArea">
-                        <div class="upload-content">
-                            <i class="fas fa-cloud-upload-alt upload-icon"></i>
-                            <h3>Drop image here or click to upload</h3>
-                            <p>Supports JPG, PNG</p>
-                            <button class="btn btn-primary">Choose File</button>
-                            <input type="file" id="searchFileInput" accept="image/*" hidden>
-                        </div>
-                    </div>
-
-                    <div class="search-options">
-                        <div class="option-group">
-                            <label for="topK">Number of results:</label>
-                            <select id="topK" class="select-input">
-                                <option value="5">5 images</option>
-                                <option value="10">10 images</option>
-                                <option value="20">20 images</option>
-                                <option value="50">50 images</option>
-                            </select>
-                        </div>
-                        <div class="option-group">
-                            <label for="similarityThreshold">Similarity threshold:</label>
-                            <input type="range" id="similarityThreshold" min="0" max="1" step="0.01" value="0.01" class="range-input">
-                            <span class="range-value">0.01</span>
-                        </div>
-                    </div>
-
-                    <button class="btn btn-primary btn-large" id="searchBtn" disabled>
+                <!-- search tabs -->
+                <div class="search-tabs">
+                    <button class="tab-btn active" data-tab="similarity">
                         <i class="fas fa-search"></i>
-                        Search Similar Images
+                        Visual Similarity
                     </button>
+                    <button class="tab-btn" data-tab="category">
+                        <i class="fas fa-tags"></i>
+                        By Category
+                    </button>
+                    <button class="tab-btn" data-tab="tags">
+                        <i class="fas fa-hashtag"></i>
+                        By Tags
+                    </button>
+                </div>
+                
+                <div class="search-container">
+                    <!-- similarity search tab -->
+                    <div class="tab-content active" id="similarityTab">
+                        <div class="upload-area" id="searchUploadArea">
+                            <div class="upload-content">
+                                <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                                <h3>Drop image here or click to upload</h3>
+                                <p>Supports JPG, PNG</p>
+                                <button class="btn btn-primary">Choose File</button>
+                                <input type="file" id="searchFileInput" accept="image/*" hidden>
+                            </div>
+                        </div>
+
+                        <div class="search-options">
+                            <div class="option-group">
+                                <label for="topK">Number of results:</label>
+                                <select id="topK" class="select-input">
+                                    <option value="5">5 images</option>
+                                    <option value="10">10 images</option>
+                                    <option value="20">20 images</option>
+                                    <option value="50">50 images</option>
+                                </select>
+                            </div>
+                            <div class="option-group">
+                                <label for="similarityThreshold">Similarity threshold:</label>
+                                <input type="range" id="similarityThreshold" min="0" max="1" step="0.01" value="0.01" class="range-input">
+                                <span class="range-value">0.01</span>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary btn-large" id="searchBtn" disabled>
+                            <i class="fas fa-search"></i>
+                            Search Similar Images
+                        </button>
+                    </div>
+                    
+                    <!-- category search tab -->
+                    <div class="tab-content" id="categoryTab">
+                        <div class="category-search-area">
+                            <h3>Search by Category</h3>
+                            <p>Find images that have been automatically classified into specific categories</p>
+                            
+                            <div class="search-options">
+                                <div class="option-group">
+                                    <label for="categorySelect">Select Category:</label>
+                                    <select id="categorySelect" class="select-input">
+                                        <option value="">Loading categories...</option>
+                                    </select>
+                                </div>
+                                <div class="option-group">
+                                    <label for="categoryLimit">Number of results:</label>
+                                    <select id="categoryLimit" class="select-input">
+                                        <option value="10">10 images</option>
+                                        <option value="20">20 images</option>
+                                        <option value="50">50 images</option>
+                                        <option value="100">100 images</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <button class="btn btn-primary btn-large" id="categorySearchBtn" disabled>
+                                <i class="fas fa-tags"></i>
+                                Search by Category
+                            </button>
+                        </div>
+                        
+                        <!-- category stats preview -->
+                        <div class="category-stats" id="categoryStatsPreview">
+                            <h4>Available Categories</h4>
+                            <div class="stats-preview" id="categoryStatsGrid">
+                                Loading category statistics...
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- tags search tab -->
+                    <div class="tab-content" id="tagsTab">
+                        <div class="tags-search-area">
+                            <h3>Search by Tags</h3>
+                            <p>Search images using descriptive tags</p>
+                            
+                            <div class="search-options">
+                                <div class="option-group">
+                                    <label for="tagsInput">Enter tags (comma-separated):</label>
+                                    <input type="text" id="tagsInput" class="text-input" 
+                                           placeholder="e.g., outdoor, nature, sunny, colorful">
+                                </div>
+                                <div class="option-group">
+                                    <label for="tagsLimit">Number of results:</label>
+                                    <select id="tagsLimit" class="select-input">
+                                        <option value="10">10 images</option>
+                                        <option value="20">20 images</option>
+                                        <option value="50">50 images</option>
+                                        <option value="100">100 images</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <button class="btn btn-primary btn-large" id="tagsSearchBtn" disabled>
+                                <i class="fas fa-hashtag"></i>
+                                Search by Tags
+                            </button>
+                        </div>
+                        
+                        <!-- popular tags suggestions -->
+                        <div class="tags-suggestions" id="tagsSuggestions">
+                            <h4>Popular Tags</h4>
+                            <div class="tags-cloud" id="tagsCloud">
+                                <span class="tag-chip" data-tag="outdoor">outdoor</span>
+                                <span class="tag-chip" data-tag="nature">nature</span>
+                                <span class="tag-chip" data-tag="colorful">colorful</span>
+                                <span class="tag-chip" data-tag="indoor">indoor</span>
+                                <span class="tag-chip" data-tag="people">people</span>
+                                <span class="tag-chip" data-tag="animal">animal</span>
+                                <span class="tag-chip" data-tag="urban">urban</span>
+                                <span class="tag-chip" data-tag="modern">modern</span>
+                                <span class="tag-chip" data-tag="artistic">artistic</span>
+                                <span class="tag-chip" data-tag="vintage">vintage</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -247,6 +353,160 @@
                             <div class="progress-fill" id="progressFill" style="width: 0%"></div>
                         </div>
                         <div class="progress-details" id="progressDetails">Starting caption generation...</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- classification section -->
+        <section id="classify" class="classify-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">Image Classification</h2>
+                    <p class="section-subtitle">Classify images into categories and generate descriptive tags using CLIP</p>
+                </div>
+                
+                <div class="classify-container">
+                    <!-- classification actions -->
+                    <div class="classify-actions">
+                        <!-- batch classification -->
+                        <div class="action-card">
+                            <div class="action-header">
+                                <i class="fas fa-layer-group"></i>
+                                <h3>Batch Classification</h3>
+                            </div>
+                            <p>Automatically classify multiple existing images into categories</p>
+                            
+                            <div class="classify-controls">
+                                <div class="control-group">
+                                    <label for="batchCategorySet">Category Set:</label>
+                                    <select id="batchCategorySet" class="select-input">
+                                        <option value="general">General (10 categories)</option>
+                                        <option value="detailed">Detailed (15 categories)</option>
+                                        <option value="activity">Activity (10 categories)</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label for="batchClassifyLimit">Limit:</label>
+                                    <select id="batchClassifyLimit" class="select-input">
+                                        <option value="10">10 images</option>
+                                        <option value="25">25 images</option>
+                                        <option value="50">50 images</option>
+                                        <option value="100">100 images</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label class="checkbox-label">
+                                        <input type="checkbox" id="batchGenerateTags" checked>
+                                        <span class="checkmark"></span>
+                                        Generate descriptive tags
+                                    </label>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label class="checkbox-label">
+                                        <input type="checkbox" id="batchRegenerate">
+                                        <span class="checkmark"></span>
+                                        Regenerate existing classifications
+                                    </label>
+                                </div>
+                            </div>
+                            
+                            <button id="startBatchClassification" class="btn btn-primary">
+                                <i class="fas fa-play"></i>
+                                Start Batch Classification
+                            </button>
+                        </div>
+                        
+                        <!-- single image classification -->
+                        <div class="action-card">
+                            <div class="action-header">
+                                <i class="fas fa-image"></i>
+                                <h3>Single Image Classification</h3>
+                            </div>
+                            <p>Upload an image to get instant classification and tags</p>
+                            
+                            <div class="classify-upload-area" id="classifyUploadArea">
+                                <div class="upload-content">
+                                    <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                                    <h4>Drop image here or click to upload</h4>
+                                    <p>Supports JPG, PNG</p>
+                                    <button class="btn btn-secondary">Choose File</button>
+                                    <input type="file" id="classifyFileInput" accept="image/*" hidden>
+                                </div>
+                            </div>
+                            
+                            <div class="classify-controls" id="classifyControls" style="display: none;">
+                                <div class="control-group">
+                                    <label for="singleCategorySet">Category Set:</label>
+                                    <select id="singleCategorySet" class="select-input">
+                                        <option value="general">General</option>
+                                        <option value="detailed">Detailed</option>
+                                        <option value="activity">Activity</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="control-group">
+                                    <label for="singleTopK">Results:</label>
+                                    <select id="singleTopK" class="select-input">
+                                        <option value="3">Top 3</option>
+                                        <option value="5">Top 5</option>
+                                        <option value="10">Top 10</option>
+                                    </select>
+                                </div>
+                                
+                                <button id="classifySingleImage" class="btn btn-primary">
+                                    <i class="fas fa-search"></i>
+                                    Classify Image
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- classification statistics -->
+                    <div class="classify-stats" id="classifyStats" style="display: none;">
+                        <div class="stats-header">
+                            <h3>Classification Statistics</h3>
+                            <button id="refreshStats" class="btn btn-secondary">
+                                <i class="fas fa-sync-alt"></i>
+                                Refresh
+                            </button>
+                        </div>
+                        <div class="stats-grid" id="statsGrid">
+                            <!-- stats will be populated here -->
+                        </div>
+                    </div>
+                    
+                    <!-- classification results -->
+                    <div class="classify-results" id="classifyResults" style="display: none;">
+                        <div class="results-header">
+                            <h3 id="classifyResultsTitle">Classification Results</h3>
+                            <div class="results-actions">
+                                <button id="exportClassifications" class="btn btn-secondary">
+                                    <i class="fas fa-download"></i>
+                                    Export Results
+                                </button>
+                            </div>
+                        </div>
+                        <div class="classify-grid" id="classifyGrid">
+                            <!-- results will be populated here -->
+                        </div>
+                    </div>
+                    
+                    <!-- progress indicator -->
+                    <div class="classify-progress" id="classifyProgress" style="display: none;">
+                        <div class="progress-header">
+                            <h3>Processing Images</h3>
+                            <span id="classifyProgressText">0% complete</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="classifyProgressFill"></div>
+                        </div>
+                        <div class="progress-details" id="classifyProgressDetails">
+                            Initializing classification...
+                        </div>
                     </div>
                 </div>
             </div>
