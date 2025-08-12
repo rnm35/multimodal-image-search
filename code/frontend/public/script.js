@@ -6,7 +6,11 @@ const AppState = {
     uploadQueue: [],
     lastSearchTime: null,
     captionFile: null,
-    captionResults: []
+    captionResults: [],
+    classifyFile: null,
+    classifyResults: [],
+    currentSearchTab: 'similarity',
+    categoryStats: null
 };
 
 //DOM elements
@@ -45,6 +49,18 @@ const elements = {
     loadingDetails: document.getElementById('loadingDetails'),
     toastContainer: document.getElementById('toastContainer'),
     
+    //search tabs
+    searchTabs: document.querySelectorAll('.tab-btn'),
+    tabContents: document.querySelectorAll('.tab-content'),
+    categorySelect: document.getElementById('categorySelect'),
+    categoryLimit: document.getElementById('categoryLimit'),
+    categorySearchBtn: document.getElementById('categorySearchBtn'),
+    tagsInput: document.getElementById('tagsInput'),
+    tagsLimit: document.getElementById('tagsLimit'),
+    tagsSearchBtn: document.getElementById('tagsSearchBtn'),
+    categoryStatsGrid: document.getElementById('categoryStatsGrid'),
+    tagsCloud: document.getElementById('tagsCloud'),
+    
     //caption elements
     captionUploadArea: document.getElementById('captionUploadArea'),
     captionFileInput: document.getElementById('captionFileInput'),
@@ -58,6 +74,29 @@ const elements = {
     captionGrid: document.getElementById('captionGrid'),
     captionSummary: document.getElementById('captionSummary'),
     captionProgress: document.getElementById('captionProgress'),
+    
+    //classification elements
+    batchCategorySet: document.getElementById('batchCategorySet'),
+    batchClassifyLimit: document.getElementById('batchClassifyLimit'),
+    batchGenerateTags: document.getElementById('batchGenerateTags'),
+    batchRegenerate: document.getElementById('batchRegenerate'),
+    startBatchClassification: document.getElementById('startBatchClassification'),
+    classifyUploadArea: document.getElementById('classifyUploadArea'),
+    classifyFileInput: document.getElementById('classifyFileInput'),
+    classifyControls: document.getElementById('classifyControls'),
+    singleCategorySet: document.getElementById('singleCategorySet'),
+    singleTopK: document.getElementById('singleTopK'),
+    classifySingleImage: document.getElementById('classifySingleImage'),
+    classifyStats: document.getElementById('classifyStats'),
+    statsGrid: document.getElementById('statsGrid'),
+    refreshStats: document.getElementById('refreshStats'),
+    classifyResults: document.getElementById('classifyResults'),
+    classifyResultsTitle: document.getElementById('classifyResultsTitle'),
+    classifyGrid: document.getElementById('classifyGrid'),
+    classifyProgress: document.getElementById('classifyProgress'),
+    classifyProgressText: document.getElementById('classifyProgressText'),
+    classifyProgressFill: document.getElementById('classifyProgressFill'),
+    classifyProgressDetails: document.getElementById('classifyProgressDetails'),
     progressText: document.getElementById('progressText'),
     progressFill: document.getElementById('progressFill'),
     progressDetails: document.getElementById('progressDetails')
@@ -526,6 +565,24 @@ const search = {
                             ` : ''}
                         </div>
                     ` : ''}
+                    ${result.primary_category ? `
+                        <div class="result-category">
+                            <i class="fas fa-tag"></i>
+                            <span class="category-label">${result.primary_category}</span>
+                            ${result.classification_confidence ? `
+                                <span class="classification-confidence">(${(result.classification_confidence * 100).toFixed(0)}%)</span>
+                            ` : ''}
+                        </div>
+                    ` : ''}
+                    ${result.tags && result.tags.length > 0 ? `
+                        <div class="result-tags">
+                            <i class="fas fa-hashtag"></i>
+                            <div class="tags-list">
+                                ${result.tags.slice(0, 3).map(tag => `<span class="tag-chip small">${tag}</span>`).join('')}
+                                ${result.tags.length > 3 ? `<span class="tag-more">+${result.tags.length - 3} more</span>` : ''}
+                            </div>
+                        </div>
+                    ` : ''}
                     <div class="result-similarity">
                         <span>Rank #${result.rank}</span>
                         <span class="similarity-score">${result.similarity ? (result.similarity * 100).toFixed(1) + '%' : 'N/A'}</span>
@@ -900,12 +957,464 @@ const captions = {
     }
 };
 
+//search tabs functionality
+const searchTabs = {
+    init: () => {
+        //tab switching
+        elements.searchTabs.forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                const targetTab = e.currentTarget.dataset.tab;
+                searchTabs.switchTab(targetTab);
+            });
+        });
+        
+        //category search
+        if (elements.categorySearchBtn) {
+            elements.categorySearchBtn.addEventListener('click', searchTabs.searchByCategory);
+        }
+        
+        //tags search
+        if (elements.tagsSearchBtn) {
+            elements.tagsSearchBtn.addEventListener('click', searchTabs.searchByTags);
+        }
+        
+        //tag chip clicks
+        if (elements.tagsCloud) {
+            elements.tagsCloud.addEventListener('click', (e) => {
+                if (e.target.classList.contains('tag-chip')) {
+                    const tag = e.target.dataset.tag;
+                    searchTabs.addTagToInput(tag);
+                }
+            });
+        }
+        
+        //category stat clicks
+        if (elements.categoryStatsGrid) {
+            elements.categoryStatsGrid.addEventListener('click', (e) => {
+                if (e.target.closest('.category-stat')) {
+                    const category = e.target.closest('.category-stat').dataset.category;
+                    if (category && elements.categorySelect) {
+                        elements.categorySelect.value = category;
+                        searchTabs.searchByCategory();
+                    }
+                }
+            });
+        }
+        
+        //load initial category data
+        searchTabs.loadCategories();
+        
+        //input validation
+        if (elements.tagsInput) {
+            elements.tagsInput.addEventListener('input', () => {
+                const hasInput = elements.tagsInput.value.trim().length > 0;
+                elements.tagsSearchBtn.disabled = !hasInput;
+            });
+        }
+        
+        if (elements.categorySelect) {
+            elements.categorySelect.addEventListener('change', () => {
+                const hasSelection = elements.categorySelect.value !== '';
+                elements.categorySearchBtn.disabled = !hasSelection;
+            });
+        }
+    },
+    
+    switchTab: (tabName) => {
+        //update state
+        AppState.currentSearchTab = tabName;
+        
+        //update tab buttons
+        elements.searchTabs.forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.tab === tabName);
+        });
+        
+        //update tab content
+        elements.tabContents.forEach(content => {
+            content.classList.toggle('active', content.id === `${tabName}Tab`);
+        });
+    },
+    
+    loadCategories: async () => {
+        try {
+            const response = await fetch('/api/categories');
+            const data = await response.json();
+            
+            if (data.available_categories && data.available_categories.categories) {
+                searchTabs.populateCategorySelect(data.available_categories.categories.general);
+            }
+            
+            if (data.database_stats) {
+                AppState.categoryStats = data.database_stats;
+                searchTabs.displayCategoryStats(data.database_stats);
+            }
+        } catch (error) {
+            console.warn('Failed to load categories:', error);
+            //fallback categories
+            const fallbackCategories = ['person', 'animal', 'vehicle', 'nature', 'food', 'building', 'object', 'art', 'sports', 'technology'];
+            searchTabs.populateCategorySelect(fallbackCategories);
+        }
+    },
+    
+    populateCategorySelect: (categories) => {
+        if (!elements.categorySelect) return;
+        
+        elements.categorySelect.innerHTML = '<option value="">Select a category...</option>';
+        categories.forEach(category => {
+            const option = document.createElement('option');
+            option.value = category.replace('a photo of ', '').replace('a photo of a ', '');
+            option.textContent = option.value.charAt(0).toUpperCase() + option.value.slice(1);
+            elements.categorySelect.appendChild(option);
+        });
+    },
+    
+    displayCategoryStats: (stats) => {
+        if (!elements.categoryStatsGrid) return;
+        
+        const categories = stats.categories || {};
+        const totalImages = stats.total_images || 0;
+        
+        if (Object.keys(categories).length === 0) {
+            elements.categoryStatsGrid.innerHTML = '<p>No categorized images found. Upload and classify some images first!</p>';
+            return;
+        }
+        
+        const statsHtml = Object.entries(categories)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)
+            .map(([category, count]) => `
+                <div class="category-stat" data-category="${category}">
+                    <span class="stat-number">${count}</span>
+                    <span class="stat-label">${category}</span>
+                </div>
+            `).join('');
+        
+        elements.categoryStatsGrid.innerHTML = statsHtml;
+    },
+    
+    searchByCategory: async () => {
+        const category = elements.categorySelect.value;
+        const limit = elements.categoryLimit.value || 20;
+        
+        if (!category) {
+            toast.show('Please select a category', 'warning');
+            return;
+        }
+        
+        try {
+            loading.show('Searching images by category...', `Finding ${category} images`);
+            
+            const response = await fetch(`/api/search/category?category=${encodeURIComponent(category)}&limit=${limit}`);
+            const data = await response.json();
+            
+            if (response.ok) {
+                AppState.searchResults = data.results.map((result, index) => ({
+                    filename: result.filename,
+                    path: result.image_url,
+                    similarity: null,
+                    rank: index + 1,
+                    display_caption: result.caption,
+                    primary_category: result.primary_category,
+                    classification_confidence: result.classification_confidence
+                }));
+                
+                search.displayResults();
+                navigation.showSection('results');
+                
+                //update results header
+                elements.resultsCount.textContent = data.results.length;
+                elements.searchTime.textContent = 'Instant';
+                
+                toast.show(`Found ${data.results.length} images in category "${category}"`, 'success');
+            } else {
+                throw new Error(data.error || 'Category search failed');
+            }
+        } catch (error) {
+            console.error('Category search error:', error);
+            toast.show(`Category search failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    searchByTags: async () => {
+        const tags = elements.tagsInput.value.trim();
+        const limit = elements.tagsLimit.value || 20;
+        
+        if (!tags) {
+            toast.show('Please enter some tags', 'warning');
+            return;
+        }
+        
+        try {
+            loading.show('Searching images by tags...', `Finding images with: ${tags}`);
+            
+            const response = await fetch(`/api/search/tags?tags=${encodeURIComponent(tags)}&limit=${limit}`);
+            const data = await response.json();
+            
+            if (response.ok) {
+                AppState.searchResults = data.results.map((result, index) => ({
+                    filename: result.filename,
+                    path: result.image_url,
+                    similarity: null,
+                    rank: index + 1,
+                    display_caption: result.caption,
+                    primary_category: result.primary_category,
+                    tags: result.tags
+                }));
+                
+                search.displayResults();
+                navigation.showSection('results');
+                
+                //update results header
+                elements.resultsCount.textContent = data.results.length;
+                elements.searchTime.textContent = 'Instant';
+                
+                toast.show(`Found ${data.results.length} images with tags: ${tags}`, 'success');
+            } else {
+                throw new Error(data.error || 'Tag search failed');
+            }
+        } catch (error) {
+            console.error('Tag search error:', error);
+            toast.show(`Tag search failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    addTagToInput: (tag) => {
+        if (!elements.tagsInput) return;
+        
+        const currentTags = elements.tagsInput.value.trim();
+        const tags = currentTags ? currentTags.split(',').map(t => t.trim()) : [];
+        
+        if (!tags.includes(tag)) {
+            tags.push(tag);
+            elements.tagsInput.value = tags.join(', ');
+            elements.tagsSearchBtn.disabled = false;
+        }
+    }
+};
+
+//classification functionality
+const classification = {
+    init: () => {
+        //batch classification
+        if (elements.startBatchClassification) {
+            elements.startBatchClassification.addEventListener('click', classification.startBatchClassification);
+        }
+        
+        //single image classification upload
+        if (elements.classifyUploadArea && elements.classifyFileInput) {
+            fileUpload.setupUploadArea(elements.classifyUploadArea, elements.classifyFileInput, classification.handleClassifyFile);
+        }
+        
+        //single image classification
+        if (elements.classifySingleImage) {
+            elements.classifySingleImage.addEventListener('click', classification.classifySingleImage);
+        }
+        
+        //refresh stats
+        if (elements.refreshStats) {
+            elements.refreshStats.addEventListener('click', classification.loadStats);
+        }
+        
+        //load initial stats
+        classification.loadStats();
+    },
+    
+    handleClassifyFile: (file) => {
+        AppState.classifyFile = file;
+        if (elements.classifyControls) {
+            elements.classifyControls.style.display = 'block';
+        }
+        toast.show('Image selected for classification', 'info');
+    },
+    
+    startBatchClassification: async () => {
+        const categorySet = elements.batchCategorySet.value || 'general';
+        const limit = elements.batchClassifyLimit.value || 10;
+        const generateTags = elements.batchGenerateTags.checked;
+        const regenerate = elements.batchRegenerate.checked;
+        
+        try {
+            classification.showProgress(true);
+            classification.updateProgress(0, 'Starting batch classification...');
+            
+            const formData = new FormData();
+            formData.append('category_set', categorySet);
+            formData.append('limit', limit);
+            formData.append('generate_tags', generateTags);
+            formData.append('regenerate', regenerate);
+            
+            const response = await fetch('/api/classify/batch', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                classification.updateProgress(100, `Completed: ${data.successful} successful, ${data.failed} failed`);
+                AppState.classifyResults = data.results;
+                classification.displayResults(data);
+                classification.loadStats(); //refresh stats
+                
+                toast.show(`Batch classification completed: ${data.successful}/${data.processed} successful`, 'success');
+            } else {
+                throw new Error(data.error || 'Batch classification failed');
+            }
+        } catch (error) {
+            console.error('Batch classification error:', error);
+            classification.updateProgress(0, 'Classification failed');
+            toast.show(`Batch classification failed: ${error.message}`, 'error');
+        } finally {
+            setTimeout(() => classification.showProgress(false), 2000);
+        }
+    },
+    
+    classifySingleImage: async () => {
+        if (!AppState.classifyFile) {
+            toast.show('Please select an image first', 'warning');
+            return;
+        }
+        
+        const categorySet = elements.singleCategorySet.value || 'general';
+        const topK = elements.singleTopK.value || 3;
+        
+        try {
+            loading.show('Classifying image...', 'Analyzing image content with CLIP');
+            
+            const formData = new FormData();
+            formData.append('image', AppState.classifyFile);
+            formData.append('category_set', categorySet);
+            formData.append('top_k', topK);
+            formData.append('generate_tags', 'true');
+            
+            const response = await fetch('/api/classify', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                const result = {
+                    filename: AppState.classifyFile.name,
+                    primary_category: data.primary_category,
+                    confidence: data.confidence_score,
+                    classifications: data.classifications,
+                    tags: data.tags,
+                    status: 'success'
+                };
+                
+                AppState.classifyResults = [result];
+                classification.displayResults({ results: [result], processed: 1 });
+                
+                toast.show(`Image classified as: ${data.primary_category}`, 'success');
+            } else {
+                throw new Error(data.error || 'Classification failed');
+            }
+        } catch (error) {
+            console.error('Single classification error:', error);
+            toast.show(`Classification failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    loadStats: async () => {
+        try {
+            const response = await fetch('/api/categories');
+            const data = await response.json();
+            
+            if (response.ok && data.database_stats) {
+                classification.displayStats(data.database_stats);
+                elements.classifyStats.style.display = 'block';
+            }
+        } catch (error) {
+            console.warn('Failed to load classification stats:', error);
+        }
+    },
+    
+    displayStats: (stats) => {
+        if (!elements.statsGrid) return;
+        
+        const statsHtml = `
+            <div class="stat-card">
+                <h4>Total Images</h4>
+                <span class="stat-number">${stats.total_images}</span>
+            </div>
+            <div class="stat-card">
+                <h4>Classified</h4>
+                <span class="stat-number">${stats.classified_images}</span>
+            </div>
+            <div class="stat-card">
+                <h4>Classification Rate</h4>
+                <span class="stat-number">${(stats.classification_rate * 100).toFixed(1)}%</span>
+            </div>
+            <div class="stat-card">
+                <h4>Categories</h4>
+                <span class="stat-number">${Object.keys(stats.categories).length}</span>
+            </div>
+        `;
+        
+        elements.statsGrid.innerHTML = statsHtml;
+    },
+    
+    displayResults: (data) => {
+        if (!elements.classifyResults || !elements.classifyGrid) return;
+        
+        elements.classifyResultsTitle.textContent = `Classification Results (${data.results?.length || 0})`;
+        
+        const resultsHtml = data.results.map(result => `
+            <div class="classify-result-card">
+                <div class="classify-result-info">
+                    <div class="classify-result-filename">${result.filename}</div>
+                    <div class="classify-result-category">
+                        <span class="category-label">${result.primary_category}</span>
+                        <span class="confidence">${(result.confidence * 100).toFixed(1)}% confidence</span>
+                    </div>
+                    ${result.tags && result.tags.length > 0 ? `
+                        <div class="classify-result-tags">
+                            ${result.tags.slice(0, 5).map(tag => `<span class="tag">${tag.tag || tag}</span>`).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        `).join('');
+        
+        elements.classifyGrid.innerHTML = resultsHtml;
+        elements.classifyResults.style.display = 'block';
+    },
+    
+    showProgress: (show) => {
+        if (elements.classifyProgress) {
+            elements.classifyProgress.style.display = show ? 'block' : 'none';
+        }
+    },
+    
+    updateProgress: (percentage, message) => {
+        if (elements.classifyProgressFill) {
+            elements.classifyProgressFill.style.width = `${percentage}%`;
+        }
+        if (elements.classifyProgressText) {
+            elements.classifyProgressText.textContent = `${percentage}% complete`;
+        }
+        if (elements.classifyProgressDetails) {
+            elements.classifyProgressDetails.textContent = message;
+        }
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
     navigation.init();
     fileUpload.init();
     search.init();
+    searchTabs.init();
+    classification.init();
     analytics.init();
     captions.init();
     
