@@ -223,8 +223,47 @@
                     </div>
                 </div>
 
+                <div class="search-controls">
+                    <button class="btn btn-outline" id="showExplanationsBtn" style="display: none;">
+                        <i class="fas fa-brain"></i>
+                        Show Visual Explanations
+                    </button>
+                </div>
+
                 <div class="results-grid" id="resultsGrid">
                     <!-- results  here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- grad-cam explanation section -->
+        <section id="explanations" class="explanations-section" style="display: none;">
+            <div class="container">
+                <div class="section-header">
+                    <h2 class="section-title">Visual Explanations</h2>
+                    <p class="section-subtitle">Understand why these images were considered similar using Grad-CAM heatmaps</p>
+                </div>
+
+                <div class="explanation-controls">
+                    <button class="btn btn-secondary" id="hideExplanationsBtn">
+                        <i class="fas fa-times"></i>
+                        Hide Explanations
+                    </button>
+                    <button class="btn btn-primary" id="generateExplanationsBtn">
+                        <i class="fas fa-magic"></i>
+                        Generate Search Explanations
+                    </button>
+                </div>
+
+                <div class="explanation-progress" id="explanationProgress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="explanationProgressFill"></div>
+                    </div>
+                    <p class="progress-text" id="explanationProgressText">Generating explanations...</p>
+                </div>
+
+                <div class="explanations-grid" id="explanationsGrid">
+                    <!-- Grad-CAM explanations will be displayed here -->
                 </div>
             </div>
         </section>
