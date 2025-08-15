@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import numpy as np
+import time
 from flask import Blueprint, jsonify, request
 from werkzeug.utils import secure_filename
 from models.preprocess import resize_image
@@ -10,6 +11,7 @@ from models.build_faiss_index import build_and_save_index
 from models.sync_database import sync_database_with_files
 from models.caption import caption_image, get_captioner
 from models.classify import classify_image, generate_tags, get_classifier
+from models.gradcam import generate_gradcam, explain_similarity_search, get_gradcam
 from models.db import (update_caption_metadata, update_processing_status, 
                       update_classification_metadata, get_images_needing_classification,
                       get_images_by_category, get_classification_stats, search_by_tags)
@@ -21,11 +23,13 @@ BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'data', 'raw')
 PROCESSED_FOLDER = os.path.join(BASE_DIR, 'data', 'processed')
 EMBEDDING_FOLDER = os.path.join(BASE_DIR, 'data', 'faiss_index')
+GRADCAM_FOLDER = os.path.join(BASE_DIR, 'data', 'gradcam')
 DB_PATH = 'code/data/image_metadata.db'
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(PROCESSED_FOLDER, exist_ok=True)
 os.makedirs(EMBEDDING_FOLDER, exist_ok=True)
+os.makedirs(GRADCAM_FOLDER, exist_ok=True)
 
 @api_bp.route("/ping", methods=["GET"])
 def ping():
@@ -811,3 +815,205 @@ def sync_database():
             'error': f'Failed to sync database: {str(e)}',
             'status': 'error'
         }), 500
+
+@api_bp.route('/gradcam/single', methods=['POST'])
+def generate_single_gradcam():
+    #generate gradcam explanation for a single image
+    try:
+        data = request.get_json()
+        if not data or 'image_path' not in data:
+            return jsonify({'error': 'image_path is required'}), 400
+        
+        image_path = data['image_path']
+        
+        #xconstruct full path
+        if not os.path.isabs(image_path):
+            full_image_path = os.path.join(PROCESSED_FOLDER, image_path)
+        else:
+            full_image_path = image_path
+        
+        #check if image exists
+        if not os.path.exists(full_image_path):
+            return jsonify({'error': f'Image not found: {image_path}'}), 404
+        
+        #generate output path
+        filename = os.path.basename(full_image_path)
+        name, ext = os.path.splitext(filename)
+        gradcam_filename = f"{name}_gradcam{ext}"
+        gradcam_path = os.path.join(GRADCAM_FOLDER, gradcam_filename)
+        
+        print(f"[INFO] Generating Grad-CAM for: {full_image_path}")
+        
+        #generate gradcam
+        result = generate_gradcam(full_image_path, save_path=gradcam_path)
+        
+        if 'error' in result:
+            return jsonify({'error': result['error']}), 500
+        
+        #url for accessing the gradcam overlay
+        gradcam_url = f"http://localhost:5000/static/gradcam/{gradcam_filename}"
+        
+        response_data = {
+            'message': 'Grad-CAM generated successfully',
+            'original_image': image_path,
+            'gradcam_overlay_url': gradcam_url,
+            'gradcam_overlay_path': gradcam_path,
+            'confidence': result.get('confidence', 0.0),
+            'target_layer': result.get('target_layer', 'layer4'),
+            'heatmap_shape': result.get('heatmap_shape', [])
+        }
+        
+        print(f"[INFO] Grad-CAM generated with confidence: {result.get('confidence', 0.0):.3f}")
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Grad-CAM generation failed: {e}")
+        return jsonify({'error': f'Grad-CAM generation failed: {str(e)}'}), 500
+
+@api_bp.route('/gradcam/explain-search', methods=['POST'])
+def explain_search_results():
+    #gradcam explanations for similarity search results
+    try:
+        data = request.get_json()
+        if not data or 'query_image' not in data or 'similar_images' not in data:
+            return jsonify({'error': 'query_image and similar_images are required'}), 400
+        
+        query_image = data['query_image']
+        similar_images = data['similar_images']
+        max_explanations = data.get('max_explanations', 5)
+        
+        #limit the number of explanations to prevent overload
+        similar_images = similar_images[:max_explanations]
+        
+        #construct full paths
+        query_full_path = os.path.join(PROCESSED_FOLDER, query_image) if not os.path.isabs(query_image) else query_image
+        similar_full_paths = []
+        
+        for img_path in similar_images:
+            if not os.path.isabs(img_path):
+                full_path = os.path.join(PROCESSED_FOLDER, img_path)
+            else:
+                full_path = img_path
+            similar_full_paths.append(full_path)
+        
+        #check if query image exists
+        if not os.path.exists(query_full_path):
+            return jsonify({'error': f'Query image not found: {query_image}'}), 404
+        
+        print(f"[INFO] Generating similarity search explanations for query: {query_image}")
+        print(f"[INFO] Explaining {len(similar_full_paths)} similar images")
+        
+        #create output directory for this search explanation
+        import time
+        timestamp = int(time.time())
+        explanation_dir = os.path.join(GRADCAM_FOLDER, f"search_explanation_{timestamp}")
+        
+        #generate explanations
+        results = explain_similarity_search(query_full_path, similar_full_paths, explanation_dir)
+        
+        if 'error' in results:
+            return jsonify({'error': results['error']}), 500
+        
+        #construct URLs for all generated overlays
+        explanation_urls = {}
+        base_url = "http://localhost:5000/static/gradcam"
+        
+        for key, explanation in results['explanations'].items():
+            if 'overlay_path' in explanation and explanation['overlay_path']:
+                relative_path = os.path.relpath(explanation['overlay_path'], GRADCAM_FOLDER)
+                explanation_urls[key] = f"{base_url}/{relative_path.replace(os.sep, '/')}"
+        
+        response_data = {
+            'message': 'Search explanations generated successfully',
+            'query_image': query_image,
+            'explanation_urls': explanation_urls,
+            'explanation_directory': explanation_dir,
+            'explanations_generated': len(explanation_urls),
+            'timestamp': timestamp
+        }
+        
+        print(f"[INFO] Generated {len(explanation_urls)} Grad-CAM explanations")
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Search explanation failed: {e}")
+        return jsonify({'error': f'Search explanation failed: {str(e)}'}), 500
+
+@api_bp.route('/gradcam/batch', methods=['POST'])
+def generate_batch_gradcam():
+    #generate gradcamn explanations for multiple images
+    try:
+        data = request.get_json()
+        if not data or 'image_paths' not in data:
+            return jsonify({'error': 'image_paths list is required'}), 400
+        
+        image_paths = data['image_paths']
+        output_folder = data.get('output_folder', f"batch_gradcam_{int(time.time())}")
+        
+        if not image_paths:
+            return jsonify({'error': 'At least one image path is required'}), 400
+        
+        #limit batch size to prevent overload
+        max_batch_size = 10
+        if len(image_paths) > max_batch_size:
+            image_paths = image_paths[:max_batch_size]
+            print(f"[WARNING] Batch size limited to {max_batch_size} images")
+        
+        print(f"[INFO] Generating batch Grad-CAM for {len(image_paths)} images")
+        
+        batch_output_dir = os.path.join(GRADCAM_FOLDER, output_folder)
+        gradcam = get_gradcam()
+        
+        #construct full paths
+        full_paths = []
+        for img_path in image_paths:
+            if not os.path.isabs(img_path):
+                full_path = os.path.join(PROCESSED_FOLDER, img_path)
+            else:
+                full_path = img_path
+            full_paths.append(full_path)
+        
+        results = gradcam.generate_multiple_cams(full_paths, batch_output_dir)
+        
+        #construct response with urls
+        batch_results = {}
+        base_url = "http://localhost:5000/static/gradcam"
+        successful_count = 0
+        
+        for original_path, result in results.items():
+            filename = os.path.basename(original_path)
+            
+            if 'error' not in result and 'overlay_path' in result:
+                relative_path = os.path.relpath(result['overlay_path'], GRADCAM_FOLDER)
+                overlay_url = f"{base_url}/{relative_path.replace(os.sep, '/')}"
+                successful_count += 1
+                
+                batch_results[filename] = {
+                    'success': True,
+                    'overlay_url': overlay_url,
+                    'confidence': result.get('confidence', 0.0),
+                    'target_layer': result.get('target_layer', 'layer4')
+                }
+            else:
+                batch_results[filename] = {
+                    'success': False,
+                    'error': result.get('error', 'Unknown error')
+                }
+        
+        response_data = {
+            'message': f'Batch Grad-CAM completed: {successful_count}/{len(image_paths)} successful',
+            'output_folder': output_folder,
+            'results': batch_results,
+            'successful_count': successful_count,
+            'total_count': len(image_paths)
+        }
+        
+        print(f"[INFO] Batch Grad-CAM completed: {successful_count}/{len(image_paths)} successful")
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Batch Grad-CAM failed: {e}")
+        return jsonify({'error': f'Batch Grad-CAM failed: {str(e)}'}), 500

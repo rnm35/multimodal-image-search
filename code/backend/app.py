@@ -24,6 +24,12 @@ def create_app():
         raw_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'raw'))
         return send_from_directory(raw_dir, filename)
     
+    #serve grad-cam images statically
+    @app.route('/static/gradcam/<path:filename>')
+    def serve_gradcam_image(filename):
+        gradcam_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'gradcam'))
+        return send_from_directory(gradcam_dir, filename)
+    
     return app
 
 if __name__ == "__main__":
