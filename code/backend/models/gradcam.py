@@ -179,7 +179,23 @@ class GradCAM:
     
     def generate_multiple_cams(self, image_paths, output_dir):
         #generate gradcam visualizations for multiple images
+        os.makedirs(output_dir, exist_ok=True)
+        results = {}
         
+        for image_path in image_paths:
+            try:
+                filename = os.path.basename(image_path)
+                name, ext = os.path.splitext(filename)
+                save_path = os.path.join(output_dir, f"{name}_gradcam{ext}")
+                
+                result = self.generate_cam(image_path, save_path=save_path)
+                results[image_path] = result
+                
+            except Exception as e:
+                logger.error(f"Error processing {image_path}: {e}")
+                results[image_path] = {'error': str(e)}
+        
+        return results
 
 
 #global instance for reuse
@@ -187,16 +203,50 @@ _gradcam_instance = None
 
 def get_gradcam():
     #get singleton gradcam instance
-    
+    global _gradcam_instance
+    if _gradcam_instance is None:
+        _gradcam_instance = GradCAM()
+    return _gradcam_instance
 
 def generate_gradcam(image_path, save_path=None):
     #convenience function to generate gradcam for a single image
 
-    
+    gradcam = get_gradcam()
+    return gradcam.generate_cam(image_path, save_path)
+
 def explain_similarity_search(query_image_path, similar_image_paths, output_dir):
     #generate gradcam explanations for similarity search results
 
+    gradcam = get_gradcam()
     
+    #create output directory
+    os.makedirs(output_dir, exist_ok=True)
+    
+    results = {
+        'query_image': query_image_path,
+        'explanations': {}
+    }
+    
+    #generate explanation for query image
+    query_filename = os.path.basename(query_image_path)
+    query_name = os.path.splitext(query_filename)[0]
+    query_save_path = os.path.join(output_dir, f"{query_name}_query_gradcam.jpg")
+    
+    query_result = gradcam.generate_cam(query_image_path, save_path=query_save_path)
+    results['explanations']['query'] = query_result
+    
+    #generate explanations for similar images
+    for i, similar_path in enumerate(similar_image_paths):
+        similar_filename = os.path.basename(similar_path)
+        similar_name = os.path.splitext(similar_filename)[0]
+        similar_save_path = os.path.join(output_dir, f"{similar_name}_similar_{i+1}_gradcam.jpg")
+        
+        similar_result = gradcam.generate_cam(similar_path, save_path=similar_save_path)
+        results['explanations'][f'similar_{i+1}'] = similar_result
+    
+    logger.info(f"Generated similarity explanations in {output_dir}")
+    return results
+
 
 if __name__ == "__main__":
     # test functionality
