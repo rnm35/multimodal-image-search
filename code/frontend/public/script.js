@@ -10,7 +10,10 @@ const AppState = {
     classifyFile: null,
     classifyResults: [],
     currentSearchTab: 'similarity',
-    categoryStats: null
+    categoryStats: null,
+    explanationsVisible: false,
+    lastQueryImage: null,
+    explanationResults: []
 };
 
 //DOM elements
@@ -99,7 +102,17 @@ const elements = {
     classifyProgressDetails: document.getElementById('classifyProgressDetails'),
     progressText: document.getElementById('progressText'),
     progressFill: document.getElementById('progressFill'),
-    progressDetails: document.getElementById('progressDetails')
+    progressDetails: document.getElementById('progressDetails'),
+    
+    //grad-cam explanation elements
+    showExplanationsBtn: document.getElementById('showExplanationsBtn'),
+    explanationsSection: document.getElementById('explanations'),
+    hideExplanationsBtn: document.getElementById('hideExplanationsBtn'),
+    generateExplanationsBtn: document.getElementById('generateExplanationsBtn'),
+    explanationProgress: document.getElementById('explanationProgress'),
+    explanationProgressFill: document.getElementById('explanationProgressFill'),
+    explanationProgressText: document.getElementById('explanationProgressText'),
+    explanationsGrid: document.getElementById('explanationsGrid')
 };
 
 const navigation = {
@@ -593,6 +606,12 @@ const search = {
         
         if (elements.resultsSection) {
             elements.resultsSection.style.display = 'block';
+        }
+        
+        // Update explanations module with query image and results
+        if (AppState.selectedFile) {
+            const queryImageFileName = AppState.selectedFile.name.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg');
+            explanations.updateSearchResults(queryImageFileName, results);
         }
     }
 };
@@ -1407,6 +1426,292 @@ const classification = {
     }
 };
 
+//grad-cam explanations
+const explanations = {
+    init: () => {
+        //bind event handlers
+        if (elements.showExplanationsBtn) {
+            elements.showExplanationsBtn.addEventListener('click', explanations.showExplanations);
+        }
+        
+        if (elements.hideExplanationsBtn) {
+            elements.hideExplanationsBtn.addEventListener('click', explanations.hideExplanations);
+        }
+        
+        if (elements.generateExplanationsBtn) {
+            elements.generateExplanationsBtn.addEventListener('click', explanations.generateSearchExplanations);
+        }
+    },
+    
+    showExplanations: () => {
+        if (elements.explanationsSection) {
+            elements.explanationsSection.style.display = 'block';
+            AppState.explanationsVisible = true;
+            
+            //scroll to explanations section
+            elements.explanationsSection.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'start' 
+            });
+        }
+    },
+    
+    hideExplanations: () => {
+        if (elements.explanationsSection) {
+            elements.explanationsSection.style.display = 'none';
+            AppState.explanationsVisible = false;
+        }
+    },
+    
+    generateSearchExplanations: async () => {
+        if (!AppState.lastQueryImage || !AppState.searchResults || AppState.searchResults.length === 0) {
+            utils.showToast('No search results to explain. Please perform a search first.', 'warning');
+            return;
+        }
+        
+        try {
+            explanations.showProgress(true, 'Generating visual explanations...');
+            
+            //prepare request data
+            const queryImagePath = AppState.lastQueryImage;
+            const similarImages = AppState.searchResults.slice(0, 5).map(result => result.filename);
+            
+            const requestBody = {
+                query_image: queryImagePath,
+                similar_images: similarImages,
+                max_explanations: 5
+            };
+            
+            console.log('[DEBUG] Generating explanations for:', requestBody);
+            
+            // call api
+            const response = await fetch('http://localhost:5000/api/gradcam/explain-search', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            const data = await response.json();
+            console.log('[DEBUG] Explanation API response:', data);
+            
+            // store results
+            AppState.explanationResults = data;
+            
+            // display explanations
+            explanations.displayExplanations(data);
+            explanations.showProgress(false);
+            
+            utils.showToast('Visual explanations generated successfully!', 'success');
+            
+        } catch (error) {
+            console.error('[ERROR] Failed to generate explanations:', error);
+            explanations.showProgress(false);
+            utils.showToast(`Failed to generate explanations: ${error.message}`, 'error');
+        }
+    },
+    
+    displayExplanations: (data) => {
+        if (!elements.explanationsGrid || !data.explanation_urls) return;
+        
+        const explanationCards = [];
+        
+        //query image explanation
+        if (data.explanation_urls.query) {
+            explanationCards.push(explanations.createExplanationCard(
+                'Query Image',
+                'query',
+                data.query_image,
+                data.explanation_urls.query,
+                'This heatmap shows which areas of your query image were most important for feature extraction.'
+            ));
+        }
+        
+        // Similar images explanations
+        Object.keys(data.explanation_urls).forEach(key => {
+            if (key.startsWith('similar_')) {
+                const index = parseInt(key.split('_')[1]);
+                const similarResult = AppState.searchResults[index - 1];
+                
+                if (similarResult) {
+                    explanationCards.push(explanations.createExplanationCard(
+                        `Similar Image #${index}`,
+                        'similar',
+                        similarResult.filename,
+                        data.explanation_urls[key],
+                        `This heatmap shows which areas contributed to the similarity with your query image.`,
+                        similarResult.similarity
+                    ));
+                }
+            }
+        });
+        
+        elements.explanationsGrid.innerHTML = explanationCards.join('');
+        
+        //bind click events for overlay viewing
+        explanations.bindOverlayEvents();
+    },
+    
+    createExplanationCard: (title, type, originalImage, gradcamUrl, description, similarity = null) => {
+        const originalImageUrl = originalImage.includes('_resized') 
+            ? `http://localhost:5000/static/processed/${originalImage}`
+            : `http://localhost:5000/static/processed/${originalImage.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg')}`;
+            
+        const similarityText = similarity ? `${(similarity * 100).toFixed(1)}% similar` : '';
+        
+        return `
+            <div class="explanation-card">
+                <div class="explanation-header">
+                    <h3 class="explanation-title">
+                        ${title}
+                        <span class="explanation-type ${type}">${type}</span>
+                    </h3>
+                </div>
+                
+                <div class="explanation-images">
+                    <div class="explanation-image">
+                        <img src="${originalImageUrl}" alt="Original image" />
+                        <div class="image-label">Original</div>
+                    </div>
+                    <div class="explanation-image">
+                        <img src="${gradcamUrl}" alt="Grad-CAM overlay" />
+                        <div class="image-label">Grad-CAM Heatmap</div>
+                    </div>
+                </div>
+                
+                <div class="explanation-details">
+                    ${similarity ? `
+                        <div class="explanation-stats">
+                            <div class="explanation-stat">
+                                <span class="stat-value">${(similarity * 100).toFixed(1)}%</span>
+                                <span class="stat-label">Similarity</span>
+                            </div>
+                            <div class="explanation-stat">
+                                <span class="stat-value">#${AppState.searchResults.findIndex(r => r.filename === originalImage) + 1}</span>
+                                <span class="stat-label">Rank</span>
+                            </div>
+                        </div>
+                    ` : ''}
+                    
+                    <p class="explanation-description">${description}</p>
+                </div>
+                
+                <div class="explanation-actions">
+                    <button class="btn-explanation" onclick="explanations.viewOverlay('${originalImageUrl}', '${gradcamUrl}', '${title}')">
+                        <i class="fas fa-expand"></i>
+                        View Full Size
+                    </button>
+                    <button class="btn-explanation primary" onclick="explanations.downloadExplanation('${gradcamUrl}', '${originalImage}_gradcam')">
+                        <i class="fas fa-download"></i>
+                        Download
+                    </button>
+                </div>
+            </div>
+        `;
+    },
+    
+    bindOverlayEvents: () => {
+        // create overlay if it doesn't exist
+        if (!document.getElementById('explanationOverlay')) {
+            const overlay = document.createElement('div');
+            overlay.id = 'explanationOverlay';
+            overlay.className = 'explanation-overlay';
+            overlay.innerHTML = `
+                <div class="explanation-overlay-content">
+                    <div class="explanation-overlay-header">
+                        <h3 id="overlayTitle">Image Explanation</h3>
+                        <button class="explanation-overlay-close" onclick="explanations.closeOverlay()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="explanation-comparison">
+                        <div class="comparison-image">
+                            <h4>Original Image</h4>
+                            <img id="overlayOriginal" alt="Original image" />
+                        </div>
+                        <div class="comparison-image">
+                            <h4>Grad-CAM Heatmap</h4>
+                            <img id="overlayGradcam" alt="Grad-CAM overlay" />
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+        }
+    },
+    
+    viewOverlay: (originalUrl, gradcamUrl, title) => {
+        const overlay = document.getElementById('explanationOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayOriginal = document.getElementById('overlayOriginal');
+        const overlayGradcam = document.getElementById('overlayGradcam');
+        
+        if (overlay && overlayTitle && overlayOriginal && overlayGradcam) {
+            overlayTitle.textContent = title;
+            overlayOriginal.src = originalUrl;
+            overlayGradcam.src = gradcamUrl;
+            overlay.classList.add('active');
+        }
+    },
+    
+    closeOverlay: () => {
+        const overlay = document.getElementById('explanationOverlay');
+        if (overlay) {
+            overlay.classList.remove('active');
+        }
+    },
+    
+    downloadExplanation: (gradcamUrl, filename) => {
+        const link = document.createElement('a');
+        link.href = gradcamUrl;
+        link.download = `${filename}.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    },
+    
+    showProgress: (show, message = 'Generating explanations...') => {
+        if (elements.explanationProgress) {
+            elements.explanationProgress.style.display = show ? 'block' : 'none';
+            
+            if (show && elements.explanationProgressText) {
+                elements.explanationProgressText.textContent = message;
+                
+                // animate progress bar
+                if (elements.explanationProgressFill) {
+                    elements.explanationProgressFill.style.width = '0%';
+                    setTimeout(() => {
+                        elements.explanationProgressFill.style.width = '100%';
+                    }, 100);
+                }
+            }
+        }
+    },
+    
+    updateSearchResults: (queryImage, results) => {
+        //store query image and results for explanation generation
+        AppState.lastQueryImage = queryImage;
+        AppState.searchResults = results;
+        
+        //show explanation button
+        if (elements.showExplanationsBtn && results && results.length > 0) {
+            elements.showExplanationsBtn.style.display = 'inline-flex';
+        } else if (elements.showExplanationsBtn) {
+            elements.showExplanationsBtn.style.display = 'none';
+        }
+        
+        //hide explanations section if visible
+        if (AppState.explanationsVisible) {
+            explanations.hideExplanations();
+        }
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
@@ -1417,6 +1722,7 @@ document.addEventListener('DOMContentLoaded', () => {
     classification.init();
     analytics.init();
     captions.init();
+    explanations.init();
     
     //initial state
     navigation.showSection('search');
