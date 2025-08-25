@@ -1,10 +1,12 @@
 import os
 import numpy as np
 import faiss
+import json
 from .sync_database import sync_database_with_files, get_database_stats
 
 EMBEDDING_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../data/faiss_index'))
 INDEX_PATH = os.path.join(EMBEDDING_DIR, 'index.faiss')
+MAPPING_PATH = os.path.join(EMBEDDING_DIR, 'index_mapping.json')
 
 def get_embedding_files():
     #get all .npy embedding files in the directory
@@ -51,7 +53,24 @@ def build_and_save_index():
     db_count = get_database_stats(base_dir)
     print(f"[INFO] Database contains {db_count} image records")
     
-    embeddings = load_embeddings()
+    #load embeddings and create mapping
+    embedding_files = get_embedding_files()
+    if not embedding_files:
+        raise ValueError('No embedding files found in directory.')
+    
+    embeddings = []
+    file_mapping = {}  # index_id -> embedding_filename
+    
+    for i, file in enumerate(embedding_files):
+        arr = np.load(os.path.join(EMBEDDING_DIR, file))
+        #ensure 2D (if single vector, expand dims)
+        if arr.ndim == 1:
+            arr = arr[np.newaxis, :]
+        embeddings.append(arr)
+        file_mapping[i] = file
+    
+    embeddings = np.vstack(embeddings)
+    print(f"Loaded {len(embeddings)} embeddings with shape {embeddings.shape}")
     
     #build faiss index
     index = faiss.IndexFlatL2(embeddings.shape[1])
@@ -61,7 +80,12 @@ def build_and_save_index():
     os.makedirs(os.path.dirname(INDEX_PATH), exist_ok=True)
     faiss.write_index(index, INDEX_PATH)
     
+    #save the index-to-file mapping
+    with open(MAPPING_PATH, 'w') as f:
+        json.dump(file_mapping, f, indent=2)
+    
     print(f"[INFO] FAISS index saved to {INDEX_PATH}")
+    print(f"[INFO] Index mapping saved to {MAPPING_PATH}")
     print(f"[INFO] Index contains {embeddings.shape[0]} vectors")
     
     if db_synced:
@@ -75,6 +99,10 @@ def index_exists():
 def is_index_outdated():
     #check if index is older than any embedding files
     if not index_exists():
+        return True
+    
+    #also check if mapping file exists
+    if not os.path.exists(MAPPING_PATH):
         return True
     
     index_mtime = os.path.getmtime(INDEX_PATH)
