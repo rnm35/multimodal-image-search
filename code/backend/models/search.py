@@ -2,6 +2,7 @@ import os
 import numpy as np
 import faiss
 import sqlite3
+import json
 from typing import List, Tuple
 from .extract import extract_features
 from .build_faiss_index import ensure_index_exists
@@ -10,8 +11,10 @@ class ImageSearcher:
     def __init__(self):
         self.base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
         self.index_path = os.path.join(self.base_dir, 'data', 'faiss_index', 'index.faiss')
+        self.mapping_path = os.path.join(self.base_dir, 'data', 'faiss_index', 'index_mapping.json')
         self.db_path = os.path.join(self.base_dir, 'data', 'image_metadata.db')
         self.index = None
+        self.index_mapping = None
         self._load_index()
     
     def _load_index(self):
@@ -19,6 +22,16 @@ class ImageSearcher:
         try:
             self.index = ensure_index_exists()
             print(f"Loaded FAISS index with {self.index.ntotal} vectors")
+            
+            # load index mapping if available
+            if os.path.exists(self.mapping_path):
+                with open(self.mapping_path, 'r') as f:
+                    self.index_mapping = json.load(f)
+                print(f"Loaded index mapping with {len(self.index_mapping)} entries")
+            else:
+                print("No index mapping found, using fallback lookup method")
+                self.index_mapping = None
+                
         except Exception as e:
             raise FileNotFoundError(f"Failed to load or build FAISS index: {e}")
     
@@ -76,53 +89,72 @@ class ImageSearcher:
         try:
             print(f"[DEBUG] Looking up metadata for index {index_id}")
             
-            #get the embedding filename for this faiss index position
-            embedding_dir = os.path.join(self.base_dir, 'data', 'faiss_index')
-            embedding_files = [f for f in os.listdir(embedding_dir) if f.endswith('.npy')]
+            #use mapping file if available
+            if self.index_mapping and str(index_id) in self.index_mapping:
+                embedding_filename = self.index_mapping[str(index_id)]
+                print(f"[DEBUG] Using mapping: index {index_id} -> {embedding_filename}")
+            else:
+                #fallback to directory scanning
+                embedding_dir = os.path.join(self.base_dir, 'data', 'faiss_index')
+                if not os.path.exists(embedding_dir):
+                    print(f"[ERROR] Embedding directory not found: {embedding_dir}")
+                    return None
+                    
+                embedding_files = [f for f in os.listdir(embedding_dir) if f.endswith('.npy')]
+                
+                #sort numerically to match index building order
+                try:
+                    embedding_files.sort(key=lambda f: int(os.path.splitext(f)[0]))
+                except ValueError:
+                    embedding_files.sort()
+                
+                if index_id >= len(embedding_files):
+                    print(f"[DEBUG] Index {index_id} out of range (max: {len(embedding_files)-1})")
+                    return None
+                
+                embedding_filename = embedding_files[index_id]
+                print(f"[DEBUG] Fallback lookup: index {index_id} -> {embedding_filename}")
             
-            #sort numerically instead of alphabetically to match index building
-            #etract numeric part for sorting
-            try:
-                embedding_files.sort(key=lambda f: int(os.path.splitext(f)[0]))
-            except ValueError:
-                #allback to alphabetical if non-numeric files exist
-                embedding_files.sort()
-            
-            if index_id >= len(embedding_files):
-                print(f"[DEBUG] Index {index_id} out of range (max: {len(embedding_files)-1})")
-                return None
-            
-            #get the embedding filename for this index
-            embedding_filename = embedding_files[index_id]
             #extract the base filename (remove .npy extension)
             base_filename = os.path.splitext(embedding_filename)[0]
-            #add back the original extension (assume .jpg but check database)
-            
-            print(f"[DEBUG] Embedding file for index {index_id}: {embedding_filename}")
-            print(f"[DEBUG] Looking for base filename: {base_filename}")
             
             conn = sqlite3.connect(self.db_path)
             c = conn.cursor()
             
-            #check database
-            c.execute("SELECT COUNT(*) FROM images")
-            count = c.fetchone()[0]
-            print(f"[DEBUG] Database has {count} records")
-            
-            #get all records to understand the structure
-            c.execute("SELECT rowid, id, filename FROM images ORDER BY rowid")
-            all_records = c.fetchall()
-            print(f"[DEBUG] All database records: {all_records}")
-            
-            #try to find the record by matching the base filename
-            # embedding file "x.npy" should match image "x.jpg"
+            #first try to find by exact embedding path match
+            embedding_dir = os.path.join(self.base_dir, 'data', 'faiss_index')
+            embedding_path = os.path.join(embedding_dir, embedding_filename)
             c.execute('''
-                SELECT id, filename, filepath, embedding_path, caption 
+                SELECT id, filename, filepath, embedding_path, caption, auto_caption 
                 FROM images 
-                WHERE filename LIKE ? OR filename LIKE ? OR filename LIKE ?
-            ''', (f"{base_filename}.jpg", f"{base_filename}.jpeg", f"{base_filename}.png"))
+                WHERE embedding_path = ? OR resnet_embedding_path = ?
+            ''', (embedding_path, embedding_path))
             
             row = c.fetchone()
+            
+            # if not found by embedding path, try filename matching
+            if not row:
+                # try various image extensions
+                extensions = ['.jpg', '.jpeg', '.png', '.JPG', '.JPEG', '.PNG']
+                for ext in extensions:
+                    c.execute('''
+                        SELECT id, filename, filepath, embedding_path, caption, auto_caption 
+                        FROM images 
+                        WHERE filename = ?
+                    ''', (f"{base_filename}{ext}",))
+                    row = c.fetchone()
+                    if row:
+                        break
+            
+            # if still not found, try partial filename matching
+            if not row:
+                c.execute('''
+                    SELECT id, filename, filepath, embedding_path, caption, auto_caption 
+                    FROM images 
+                    WHERE filename LIKE ?
+                ''', (f"{base_filename}%",))
+                row = c.fetchone()
+            
             conn.close()
             
             if row:
@@ -132,7 +164,8 @@ class ImageSearcher:
                     'filename': row[1],
                     'filepath': row[2],
                     'embedding_path': row[3],
-                    'caption': row[4] or ''
+                    'caption': row[4] or row[5] or '',  # use caption or auto_caption
+                    'auto_caption': row[5] or ''
                 }
             else:
                 print(f"[DEBUG] No metadata found for base filename: {base_filename}")
