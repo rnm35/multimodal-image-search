@@ -24,7 +24,7 @@ UPLOAD_FOLDER = os.path.join(BASE_DIR, 'data', 'raw')
 PROCESSED_FOLDER = os.path.join(BASE_DIR, 'data', 'processed')
 EMBEDDING_FOLDER = os.path.join(BASE_DIR, 'data', 'faiss_index')
 GRADCAM_FOLDER = os.path.join(BASE_DIR, 'data', 'gradcam')
-DB_PATH = 'code/data/image_metadata.db'
+DB_PATH = os.path.join(BASE_DIR, 'data', 'image_metadata.db')
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(PROCESSED_FOLDER, exist_ok=True)

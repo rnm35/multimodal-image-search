@@ -1123,7 +1123,7 @@ const searchTabs = {
         try {
             loading.show('Searching images by category...', `Finding ${category} images`);
             
-            const response = await fetch(`/api/search/category?category=${encodeURIComponent(category)}&limit=${limit}`);
+            const response = await fetch(`http://localhost:5000/api/search/category?category=${encodeURIComponent(category)}&limit=${limit}`);
             const data = await response.json();
             
             if (response.ok) {
@@ -1168,7 +1168,7 @@ const searchTabs = {
         try {
             loading.show('Searching images by tags...', `Finding images with: ${tags}`);
             
-            const response = await fetch(`/api/search/tags?tags=${encodeURIComponent(tags)}&limit=${limit}`);
+            const response = await fetch(`http://localhost:5000/api/search/tags?tags=${encodeURIComponent(tags)}&limit=${limit}`);
             const data = await response.json();
             
             if (response.ok) {
