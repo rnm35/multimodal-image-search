@@ -4,3 +4,7 @@ __pycache__/
 *.pyo
 *.pyd
 *.jpg
+code/data/image_metadata.db
+code/data/faiss_index/
+~WRL*.tmp
+docs/
