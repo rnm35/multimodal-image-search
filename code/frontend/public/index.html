@@ -107,10 +107,16 @@
                             </div>
                         </div>
 
-                        <button class="btn btn-primary btn-large" id="searchBtn" disabled>
-                            <i class="fas fa-search"></i>
-                            Search Similar Images
-                        </button>
+                        <div class="search-buttons">
+                            <button class="btn btn-primary btn-large" id="searchBtn" disabled>
+                                <i class="fas fa-search"></i>
+                                Search Similar Images
+                            </button>
+                            <button class="btn btn-secondary btn-large" id="advancedSearchBtn" disabled>
+                                <i class="fas fa-sliders-h"></i>
+                                Advanced Search
+                            </button>
+                        </div>
                     </div>
                     
                     <!-- category search tab -->
@@ -614,23 +620,27 @@
 
                     <div class="analytics-card">
                         <div class="card-header">
-                            <h3>Recent Activity</h3>
-                            <i class="fas fa-clock"></i>
+                            <h3>Precision@K Evaluation</h3>
+                            <i class="fas fa-chart-line"></i>
                         </div>
                         <div class="card-content">
-                            <div class="activity-list" id="recentActivity">
-                                <div class="activity-item">
-                                    <span class="activity-time">2 min ago</span>
-                                    <span class="activity-desc">Search completed (5 results)</span>
+                            <div class="evaluation-controls">
+                                <div class="option-group">
+                                    <label for="evaluationSampleSize">Sample Size:</label>
+                                    <select id="evaluationSampleSize" class="select-input">
+                                        <option value="10">10 queries</option>
+                                        <option value="20" selected>20 queries</option>
+                                        <option value="30">30 queries</option>
+                                        <option value="50">50 queries</option>
+                                    </select>
                                 </div>
-                                <div class="activity-item">
-                                    <span class="activity-time">15 min ago</span>
-                                    <span class="activity-desc">Image uploaded: nature_001.jpg</span>
-                                </div>
-                                <div class="activity-item">
-                                    <span class="activity-time">1 hour ago</span>
-                                    <span class="activity-desc">Index rebuilt (51 images)</span>
-                                </div>
+                                <button class="btn btn-primary" id="evaluatePrecisionBtn">
+                                    <i class="fas fa-chart-bar"></i>
+                                    Run Evaluation
+                                </button>
+                            </div>
+                            <div class="evaluation-results" id="evaluationResults" style="display: none;">
+                                <!-- eval results will appear here -->
                             </div>
                         </div>
                     </div>
@@ -679,5 +689,6 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script src="script.js"></script>
+    <script src="advanced_search.js"></script>
 </body>
 </html> 

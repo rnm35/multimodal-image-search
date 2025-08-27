@@ -6,11 +6,13 @@ import os
 from flask import Flask, send_from_directory
 from flask_cors import CORS
 from api.routes import api_bp
+from api.advanced_routes import advanced_api_bp
 
 def create_app():
     app = Flask(__name__)
     CORS(app)
     app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(advanced_api_bp, url_prefix="/api")
     
     #serve processed images statically
     @app.route('/static/processed/<filename>')
