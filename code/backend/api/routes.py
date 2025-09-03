@@ -15,6 +15,7 @@ from models.gradcam import generate_gradcam, explain_similarity_search, get_grad
 from models.db import (update_caption_metadata, update_processing_status, 
                       update_classification_metadata, get_images_needing_classification,
                       get_images_by_category, get_classification_stats, search_by_tags)
+from models.text_search import search_by_text, generate_clip_embeddings, get_text_searcher
 
 api_bp = Blueprint("api", __name__)
 
@@ -1017,3 +1018,136 @@ def generate_batch_gradcam():
     except Exception as e:
         print(f"[ERROR] Batch Grad-CAM failed: {e}")
         return jsonify({'error': f'Batch Grad-CAM failed: {str(e)}'}), 500
+
+@api_bp.route('/search/text', methods=['POST'])
+def search_by_text_query():
+    #search for images using natural language text queries
+    data = request.get_json()
+    
+    if not data or 'query' not in data:
+        return jsonify({'error': 'No text query provided'}), 400
+    
+    text_query = data['query'].strip()
+    top_k = data.get('top_k', 10)
+    similarity_threshold = data.get('similarity_threshold', 0.1)
+    
+    if not text_query:
+        return jsonify({'error': 'Text query cannot be empty'}), 400
+    
+    try:
+        print(f"[INFO] Text search request: '{text_query}' (top_k={top_k})")
+        
+        results = search_by_text(text_query, top_k, similarity_threshold)
+        
+        return jsonify({
+            'message': 'Text search completed successfully',
+            'query': text_query,
+            'results': results,
+            'total_found': len(results),
+            'search_type': 'text_to_image'
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Text search failed: {e}")
+        return jsonify({'error': f'Text search failed: {str(e)}'}), 500
+
+@api_bp.route('/search/text/advanced', methods=['POST'])
+def advanced_text_search():
+    #advanced text search with filtering options
+    data = request.get_json()
+    
+    if not data or 'query' not in data:
+        return jsonify({'error': 'No text query provided'}), 400
+    
+    text_query = data['query'].strip()
+    top_k = data.get('top_k', 10)
+    category_filter = data.get('category_filter')
+    confidence_threshold = data.get('confidence_threshold', 0.1)
+    
+    if not text_query:
+        return jsonify({'error': 'Text query cannot be empty'}), 400
+    
+    try:
+        print(f"[INFO] Advanced text search: '{text_query}' (category={category_filter})")
+        
+        searcher = get_text_searcher()
+        result = searcher.search_by_text_with_filters(
+            text_query, top_k, category_filter, confidence_threshold
+        )
+        
+        return jsonify({
+            'message': 'Advanced text search completed successfully',
+            **result
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Advanced text search failed: {e}")
+        return jsonify({'error': f'Advanced text search failed: {str(e)}'}), 500
+
+@api_bp.route('/search/text/suggestions', methods=['GET'])
+def get_text_search_suggestions():
+    #get search suggestions for text queries
+    partial_query = request.args.get('q', '').strip()
+    
+    if not partial_query:
+        return jsonify({'suggestions': []})
+    
+    try:
+        searcher = get_text_searcher()
+        suggestions = searcher.get_text_search_suggestions(partial_query)
+        
+        return jsonify({
+            'suggestions': suggestions,
+            'query': partial_query
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Text search suggestions failed: {e}")
+        return jsonify({'error': f'Failed to get suggestions: {str(e)}'}), 500
+
+@api_bp.route('/embeddings/clip/generate', methods=['POST'])
+def generate_clip_embeddings_endpoint():
+    #enerate clip embeddings for all processed images
+    data = request.get_json() or {}
+    force_regenerate = data.get('force_regenerate', False)
+    
+    try:
+        print("[INFO] Starting CLIP embedding generation...")
+        
+        generate_clip_embeddings(force_regenerate)
+        
+        return jsonify({
+            'message': 'CLIP embeddings generated successfully',
+            'force_regenerate': force_regenerate
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] CLIP embedding generation failed: {e}")
+        return jsonify({'error': f'CLIP embedding generation failed: {str(e)}'}), 500
+
+@api_bp.route('/embeddings/clip/status', methods=['GET'])
+def clip_embeddings_status():
+    #get status of clip embeddings"""
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        #count total images
+        c.execute('SELECT COUNT(*) FROM images WHERE processing_status = "completed"')
+        total_images = c.fetchone()[0]
+        
+        #count images with clip embeddings
+        c.execute('SELECT COUNT(*) FROM images WHERE clip_embedding_path IS NOT NULL')
+        with_clip_embeddings = c.fetchone()[0]
+        
+        conn.close()
+        
+        return jsonify({
+            'total_images': total_images,
+            'with_clip_embeddings': with_clip_embeddings,
+            'percentage_complete': (with_clip_embeddings / total_images * 100) if total_images > 0 else 0,
+            'text_search_ready': with_clip_embeddings > 0
+        })
+        
+    except Exception as e:
+        return jsonify({'error': f'Failed to get CLIP status: {str(e)}'}), 500
