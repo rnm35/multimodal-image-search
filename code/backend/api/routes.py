@@ -16,6 +16,7 @@ from models.db import (update_caption_metadata, update_processing_status,
                       update_classification_metadata, get_images_needing_classification,
                       get_images_by_category, get_classification_stats, search_by_tags)
 from models.text_search import search_by_text, generate_clip_embeddings, get_text_searcher
+from models.colour_analysis import get_colour_analyzer, search_by_colour, batch_analyze_colours
 
 api_bp = Blueprint("api", __name__)
 
@@ -140,6 +141,29 @@ def upload_image():
             if 'conn' in locals():
                 conn.close()
             #continue processing - don't fail the upload
+        
+        #step 4.5 analyze colours
+        try:
+            print(f"[INFO] analyzing colours for: {filename}")
+            analyzer = get_colour_analyzer()
+            
+            #get the image id from database
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute('SELECT id FROM images WHERE filename = ?', (filename,))
+            image_result = c.fetchone()
+            conn.close()
+            
+            if image_result:
+                image_id = image_result[0]
+                analyzer.update_image_colours(image_id, filename, processed_path)
+                print(f"[INFO] colour analysis completed for: {filename}")
+            else:
+                print(f"[WARNING] could not find image record for colour analysis: {filename}")
+                
+        except Exception as colour_error:
+            print(f"[WARNING] colour analysis failed for {filename}: {colour_error}")
+            #continue with upload even if colour analysis fails
         
         #step 5 faiss index rebuilding
         rebuild_index = request.form.get('rebuild_index', 'false').lower() == 'true'
@@ -1151,3 +1175,131 @@ def clip_embeddings_status():
         
     except Exception as e:
         return jsonify({'error': f'Failed to get CLIP status: {str(e)}'}), 500
+
+@api_bp.route('/colours/analyze', methods=['POST'])
+def analyze_image_colours_endpoint():
+    #analyze colours in an uploaded image
+    data = request.get_json()
+    
+    if not data or 'image_path' not in data:
+        return jsonify({'error': 'image_path is required'}), 400
+    
+    image_path = data['image_path']
+    
+    try:
+        print(f"[INFO] Analyzing colours in: {image_path}")
+        
+        analyzer = get_colour_analyzer()
+        colour_analysis = analyzer.analyze_image_colours(image_path)
+        
+        return jsonify({
+            'message': 'colour analysis completed successfully',
+            'image_path': image_path,
+            **colour_analysis
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] colour analysis failed: {e}")
+        return jsonify({'error': f'colour analysis failed: {str(e)}'}), 500
+
+@api_bp.route('/colours/batch', methods=['POST'])
+def batch_analyze_colours_endpoint():
+    #analyze colours for all processed images
+    data = request.get_json() or {}
+    force_reanalyze = data.get('force_reanalyze', False)
+    
+    try:
+        print("[INFO] starting batch colour analysis...")
+        
+        batch_analyze_colours(force_reanalyze)
+        
+        return jsonify({
+            'message': 'batch colour analysis completed successfully',
+            'force_reanalyze': force_reanalyze
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] batch colour analysis failed: {e}")
+        return jsonify({'error': f'batch colour analysis failed: {str(e)}'}), 500
+
+@api_bp.route('/search/colour', methods=['POST'])
+def search_by_colour_endpoint():
+    #search for images by dominant colour
+    data = request.get_json()
+    
+    if not data or 'colour' not in data:
+        return jsonify({'error': 'colour parameter is required'}), 400
+    
+    target_colour = data['colour']
+    similarity_threshold = data.get('similarity_threshold', 0.7)
+    top_k = data.get('top_k', 20)
+    
+    try:
+        print(f"[INFO] searching for images with colour: {target_colour}")
+        
+        results = search_by_colour(target_colour, similarity_threshold, top_k)
+        
+        return jsonify({
+            'message': 'colour search completed successfully',
+            'target_colour': target_colour,
+            'similarity_threshold': similarity_threshold,
+            'results': results,
+            'total_found': len(results)
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] colour search failed: {e}")
+        return jsonify({'error': f'colour search failed: {str(e)}'}), 500
+
+@api_bp.route('/colours/statistics', methods=['GET'])
+def get_colour_statistics_endpoint():
+    #get colour statistics for the image database
+    try:
+        analyzer = get_colour_analyzer()
+        stats = analyzer.get_colour_statistics()
+        
+        return jsonify({
+            'message': 'colour statistics retrieved successfully',
+            'statistics': stats
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] failed to get colour statistics: {e}")
+        return jsonify({'error': f'failed to get colour statistics: {str(e)}'}), 500
+
+@api_bp.route('/colours/palette/<filename>', methods=['GET'])
+def get_image_colour_palette(filename):
+    #get colour palette for a specific image
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        c.execute('''
+            SELECT dominant_colours, colour_palette, colour_diversity 
+            FROM images 
+            WHERE filename = ?
+        ''', (filename,))
+        
+        result = c.fetchone()
+        conn.close()
+        
+        if not result:
+            return jsonify({'error': 'image not found'}), 404
+        
+        colours_json, palette, diversity = result
+        
+        if not colours_json:
+            return jsonify({'error': 'no colour data available for this image'}), 404
+        
+        colours = json.loads(colours_json)
+        
+        return jsonify({
+            'filename': filename,
+            'dominant_colours': colours,
+            'colour_palette': palette,
+            'colour_diversity': diversity
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] failed to get colour palette for {filename}: {e}")
+        return jsonify({'error': f'failed to get colour palette: {str(e)}'}), 500

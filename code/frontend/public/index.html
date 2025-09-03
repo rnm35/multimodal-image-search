@@ -79,6 +79,10 @@
                         <i class="fas fa-hashtag"></i>
                         By Tags
                     </button>
+                    <button class="tab-btn" data-tab="colour">
+                        <i class="fas fa-palette"></i>
+                        By colour
+                    </button>
                 </div>
                 
                 <div class="search-container">
@@ -226,7 +230,7 @@
                                 <div class="option-group">
                                     <label for="tagsInput">Enter tags (comma-separated):</label>
                                     <input type="text" id="tagsInput" class="text-input" 
-                                           placeholder="e.g., outdoor, nature, sunny, colorful">
+                                           placeholder="e.g., outdoor, nature, sunny, colourful">
                                 </div>
                                 <div class="option-group">
                                     <label for="tagsLimit">Number of results:</label>
@@ -251,7 +255,7 @@
                             <div class="tags-cloud" id="tagsCloud">
                                 <span class="tag-chip" data-tag="outdoor">outdoor</span>
                                 <span class="tag-chip" data-tag="nature">nature</span>
-                                <span class="tag-chip" data-tag="colorful">colorful</span>
+                                <span class="tag-chip" data-tag="colourful">colourful</span>
                                 <span class="tag-chip" data-tag="indoor">indoor</span>
                                 <span class="tag-chip" data-tag="people">people</span>
                                 <span class="tag-chip" data-tag="animal">animal</span>
@@ -259,6 +263,81 @@
                                 <span class="tag-chip" data-tag="modern">modern</span>
                                 <span class="tag-chip" data-tag="artistic">artistic</span>
                                 <span class="tag-chip" data-tag="vintage">vintage</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- colour search tab -->
+                    <div class="tab-content" id="colourTab">
+                        <div class="colour-search-area">
+                            <h3>Search by colour</h3>
+                            <p>Find images with specific dominant colours</p>
+                            
+                            <div class="colour-input-section">
+                                <div class="colour-picker-group">
+                                    <label for="colourPicker">Choose a colour:</label>
+                                    <div class="colour-input-wrapper">
+                                        <input type="colour" id="colourPicker" class="colour-picker" value="#ff0000">
+                                        <input type="text" id="colourHex" class="colour-hex-input" value="#ff0000" placeholder="#000000">
+                                    </div>
+                                </div>
+                                
+                                <div class="colour-name-group">
+                                    <label for="colourName">Or enter colour name:</label>
+                                    <input type="text" id="colourName" class="text-input" 
+                                           placeholder="e.g., red, blue, green, sunset orange">
+                                </div>
+                            </div>
+                            
+                            <div class="colour-search-options">
+                                <div class="option-group">
+                                    <label for="colourSimilarityThreshold">colour similarity:</label>
+                                    <input type="range" id="colourSimilarityThreshold" class="range-input" 
+                                           min="0.5" max="0.95" step="0.05" value="0.7">
+                                    <span class="range-value">0.70</span>
+                                </div>
+                                <div class="option-group">
+                                    <label for="colourTopK">Number of results:</label>
+                                    <select id="colourTopK" class="select-input">
+                                        <option value="10">10 images</option>
+                                        <option value="20" selected>20 images</option>
+                                        <option value="50">50 images</option>
+                                        <option value="100">100 images</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <button class="btn btn-primary btn-large" id="colourSearchBtn">
+                                <i class="fas fa-palette"></i>
+                                Search by colour
+                            </button>
+                            
+                            <!-- popular colours -->
+                            <div class="popular-colours">
+                                <h4>Popular colours</h4>
+                                <div class="colour-swatches">
+                                    <button class="colour-swatch" data-colour="#ff0000" style="background-color: #ff0000;" title="Red"></button>
+                                    <button class="colour-swatch" data-colour="#00ff00" style="background-color: #00ff00;" title="Green"></button>
+                                    <button class="colour-swatch" data-colour="#0000ff" style="background-color: #0000ff;" title="Blue"></button>
+                                    <button class="colour-swatch" data-colour="#ffff00" style="background-color: #ffff00;" title="Yellow"></button>
+                                    <button class="colour-swatch" data-colour="#ff8000" style="background-color: #ff8000;" title="Orange"></button>
+                                    <button class="colour-swatch" data-colour="#8000ff" style="background-color: #8000ff;" title="Purple"></button>
+                                    <button class="colour-swatch" data-colour="#ff0080" style="background-color: #ff0080;" title="Pink"></button>
+                                    <button class="colour-swatch" data-colour="#00ffff" style="background-color: #00ffff;" title="Cyan"></button>
+                                    <button class="colour-swatch" data-colour="#80ff00" style="background-color: #80ff00;" title="Lime"></button>
+                                    <button class="colour-swatch" data-colour="#ff8080" style="background-color: #ff8080;" title="Light Red"></button>
+                                    <button class="colour-swatch" data-colour="#8080ff" style="background-color: #8080ff;" title="Light Blue"></button>
+                                    <button class="colour-swatch" data-colour="#80ff80" style="background-color: #80ff80;" title="Light Green"></button>
+                                </div>
+                            </div>
+                            
+                            <!-- colour statistics -->
+                            <div class="colour-statistics" id="colourStatistics">
+                                <h4>colour Statistics</h4>
+                                <div class="stats-loading">
+                                    <i class="fas fa-spinner fa-spin"></i>
+                                    <span>Loading colour statistics...</span>
+                                </div>
                             </div>
                         </div>
                     </div>

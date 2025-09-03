@@ -17,7 +17,9 @@ const AppState = {
     textSearchQuery: '',
     textSearchResults: [],
     clipEmbeddingsReady: false,
-    textSearchSuggestions: []
+    textSearchSuggestions: [],
+    colourSearchResults: [],
+    colourStatistics: null
 };
 
 //DOM elements
@@ -76,6 +78,16 @@ const elements = {
     textSimilarityThreshold: document.getElementById('textSimilarityThreshold'),
     textCategoryFilter: document.getElementById('textCategoryFilter'),
     exampleQueries: document.querySelectorAll('.example-query'),
+    
+    //colour search elements
+    colourPicker: document.getElementById('colourPicker'),
+    colourHex: document.getElementById('colourHex'),
+    colourName: document.getElementById('colourName'),
+    colourSearchBtn: document.getElementById('colourSearchBtn'),
+    colourSimilarityThreshold: document.getElementById('colourSimilarityThreshold'),
+    colourTopK: document.getElementById('colourTopK'),
+    colourSwatches: document.querySelectorAll('.colour-swatch'),
+    colourStatistics: document.getElementById('colourStatistics'),
     
     //caption elements
     captionUploadArea: document.getElementById('captionUploadArea'),
@@ -577,7 +589,7 @@ const search = {
                      alt="${result.display_caption || result.filename}" 
                      class="result-image"
                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; color:#666;">
+                <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; colour:#666;">
                     <i class="fas fa-image"></i> Image not found
                 </div>
                 <div class="result-info">
@@ -2106,6 +2118,356 @@ const textSearch = {
     }
 };
 
+//colour search module
+const colourSearch = {
+    init: () => {
+        console.log('initializing colour search...');
+        colourSearch.bindEvents();
+        colourSearch.loadcolourStatistics();
+        colourSearch.setupThresholdSlider();
+    },
+    
+    bindEvents: () => {
+        //colour search button
+        if (elements.colourSearchBtn) {
+            elements.colourSearchBtn.addEventListener('click', colourSearch.performSearch);
+        }
+        
+        //colour picker synchronization
+        if (elements.colourPicker && elements.colourHex) {
+            elements.colourPicker.addEventListener('input', (e) => {
+                elements.colourHex.value = e.target.value;
+                elements.colourName.value = '';
+            });
+            
+            elements.colourHex.addEventListener('input', (e) => {
+                const hex = e.target.value;
+                if (/^#[0-9A-F]{6}$/i.test(hex)) {
+                    elements.colourPicker.value = hex;
+                    elements.colourName.value = '';
+                }
+            });
+        }
+        
+        //colour name input
+        if (elements.colourName) {
+            elements.colourName.addEventListener('input', () => {
+                if (elements.colourName.value.trim()) {
+                    //clear colour picker when typing name
+                    elements.colourPicker.value = '#000000';
+                    elements.colourHex.value = '#000000';
+                }
+            });
+        }
+        
+        //colour swatches
+        if (elements.colourSwatches) {
+            elements.colourSwatches.forEach(swatch => {
+                swatch.addEventListener('click', (e) => {
+                    const colour = e.target.getAttribute('data-colour');
+                    elements.colourPicker.value = colour;
+                    elements.colourHex.value = colour;
+                    elements.colourName.value = '';
+                    colourSearch.performSearch();
+                });
+            });
+        }
+    },
+    
+    setupThresholdSlider: () => {
+        if (elements.colourSimilarityThreshold) {
+            const updateValue = () => {
+                const value = parseFloat(elements.colourSimilarityThreshold.value);
+                const valueSpan = elements.colourSimilarityThreshold.parentNode.querySelector('.range-value');
+                if (valueSpan) {
+                    valueSpan.textContent = value.toFixed(2);
+                }
+            };
+            
+            elements.colourSimilarityThreshold.addEventListener('input', updateValue);
+            updateValue();
+        }
+    },
+    
+    loadcolourStatistics: async () => {
+        if (!elements.colourStatistics) return;
+        
+        try {
+            const response = await fetch('/api/colours/statistics');
+            const data = await response.json();
+            
+            if (response.ok && data.statistics) {
+                AppState.colourStatistics = data.statistics;
+                colourSearch.displaycolourStatistics(data.statistics);
+            } else {
+                colourSearch.showStatisticsError('failed to load colour statistics');
+            }
+            
+        } catch (error) {
+            console.error('failed to load colour statistics:', error);
+            colourSearch.showStatisticsError('failed to load colour statistics');
+        }
+    },
+    
+    displaycolourStatistics: (stats) => {
+        if (!elements.colourStatistics) return;
+        
+        const { total_images, images_with_colours, colour_coverage_percentage, 
+                most_common_colours, average_colours_per_image } = stats;
+        
+        let commoncoloursHtml = '';
+        if (most_common_colours && most_common_colours.length > 0) {
+            commoncoloursHtml = `
+                <div class="stat-item">
+                    <span class="stat-label">most common colours:</span>
+                    <div class="common-colours-list">
+                        ${most_common_colours.slice(0, 6).map(([colourName, count]) => `
+                            <button class="common-colour-chip" onclick="colourSearch.searchBycolourName('${colourName}')">
+                                <span class="common-colour-dot" style="background-colour: ${colourSearch.getcolourHex(colourName)};"></span>
+                                ${colourName} (${count})
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+        
+        elements.colourStatistics.innerHTML = `
+            <h4>colour statistics</h4>
+            <div class="stats-content">
+                <div class="stat-item">
+                    <span class="stat-label">total images:</span>
+                    <span class="stat-value">${total_images}</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">with colour data:</span>
+                    <span class="stat-value">${images_with_colours} (${colour_coverage_percentage.toFixed(1)}%)</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">avg colours per image:</span>
+                    <span class="stat-value">${average_colours_per_image.toFixed(1)}</span>
+                </div>
+                ${commoncoloursHtml}
+                ${images_with_colours < total_images ? `
+                    <div class="stat-item">
+                        <span class="stat-label">missing colour data:</span>
+                        <button class="btn btn-small" onclick="colourSearch.generatecolourData()">analyze colours</button>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    },
+    
+    showStatisticsError: (message) => {
+        if (!elements.colourStatistics) return;
+        
+        elements.colourStatistics.innerHTML = `
+            <h4>colour statistics</h4>
+            <div class="stats-loading">
+                <i class="fas fa-exclamation-triangle"></i>
+                <span>${message}</span>
+            </div>
+        `;
+    },
+    
+    getcolourHex: (colourName) => {
+        //basic colour name to hex mapping
+        const colourMap = {
+            'red': '#ff0000', 'green': '#008000', 'blue': '#0000ff',
+            'yellow': '#ffff00', 'orange': '#ffa500', 'purple': '#800080',
+            'pink': '#ffc0cb', 'brown': '#a52a2a', 'black': '#000000',
+            'white': '#ffffff', 'gray': '#808080', 'grey': '#808080',
+            'cyan': '#00ffff', 'magenta': '#ff00ff', 'lime': '#00ff00'
+        };
+        
+        return colourMap[colourName.toLowerCase()] || '#808080';
+    },
+    
+    searchBycolourName: (colourName) => {
+        if (elements.colourName) {
+            elements.colourName.value = colourName;
+            elements.colourPicker.value = colourSearch.getcolourHex(colourName);
+            elements.colourHex.value = colourSearch.getcolourHex(colourName);
+        }
+        colourSearch.performSearch();
+    },
+    
+    generatecolourData: async () => {
+        try {
+            toast.show('analyzing colours for all images...', 'info');
+            
+            const response = await fetch('/api/colours/batch', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ force_reanalyze: false })
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                toast.show('colour analysis completed successfully!', 'success');
+                setTimeout(() => {
+                    colourSearch.loadcolourStatistics();
+                }, 1000);
+            } else {
+                throw new Error(data.error || 'failed to analyze colours');
+            }
+            
+        } catch (error) {
+            console.error('failed to generate colour data:', error);
+            toast.show(`failed to analyze colours: ${error.message}`, 'error');
+        }
+    },
+    
+    performSearch: async () => {
+        let targetcolour = '';
+        
+        //determine target colour from inputs
+        if (elements.colourName && elements.colourName.value.trim()) {
+            targetcolour = elements.colourName.value.trim();
+        } else if (elements.colourHex && elements.colourHex.value) {
+            targetcolour = elements.colourHex.value;
+        } else {
+            toast.show('please select a colour or enter a colour name', 'warning');
+            return;
+        }
+        
+        const similarityThreshold = elements.colourSimilarityThreshold ? 
+            parseFloat(elements.colourSimilarityThreshold.value) : 0.7;
+        const topK = elements.colourTopK ? parseInt(elements.colourTopK.value) : 20;
+        
+        AppState.isSearching = true;
+        colourSearch.updateSearchUI(true);
+        
+        try {
+            console.log(`performing colour search: ${targetcolour}`);
+            
+            const response = await fetch('/api/search/colour', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    colour: targetcolour,
+                    similarity_threshold: similarityThreshold,
+                    top_k: topK
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                AppState.colourSearchResults = data.results || [];
+                colourSearch.displayResults(data);
+                
+                //show results section
+                navigation.showSection('search');
+                if (elements.resultsSection) {
+                    elements.resultsSection.style.display = 'block';
+                    elements.resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
+                
+                toast.show(`found ${AppState.colourSearchResults.length} results for colour ${targetcolour}`, 'success');
+                
+            } else {
+                throw new Error(data.error || 'colour search failed');
+            }
+            
+        } catch (error) {
+            console.error('colour search failed:', error);
+            toast.show(`colour search failed: ${error.message}`, 'error');
+        } finally {
+            AppState.isSearching = false;
+            colourSearch.updateSearchUI(false);
+        }
+    },
+    
+    updateSearchUI: (isSearching) => {
+        if (elements.colourSearchBtn) {
+            elements.colourSearchBtn.disabled = isSearching;
+            elements.colourSearchBtn.innerHTML = isSearching 
+                ? '<i class="fas fa-spinner fa-spin"></i> searching...'
+                : '<i class="fas fa-palette"></i> search by colour';
+        }
+    },
+    
+    displayResults: (data) => {
+        const results = data.results || [];
+        const targetcolour = data.target_colour || '';
+        
+        //update results header
+        if (elements.resultsCount) {
+            elements.resultsCount.textContent = results.length;
+        }
+        
+        //show query information
+        if (elements.queryImageName) {
+            elements.queryImageName.textContent = `colour search: ${targetcolour}`;
+        }
+        
+        if (elements.queryImage) {
+            elements.queryImage.style.display = 'none';
+        }
+        
+        //display results grid
+        if (elements.resultsGrid) {
+            if (results.length === 0) {
+                elements.resultsGrid.innerHTML = `
+                    <div class="no-results">
+                        <i class="fas fa-palette"></i>
+                        <h3>no results found</h3>
+                        <p>try a different colour or adjust the similarity threshold</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            const resultsHtml = results.map(result => {
+                const filename = result.filename || 'unknown.jpg';
+                const imageUrl = `http://localhost:5000/static/processed/${filename.replace('.jpg', '_resized.jpg')}`;
+                const similarity = (result.colour_similarity * 100).toFixed(1);
+                
+                //create colour palette preview
+                let paletteHtml = '';
+                if (result.all_colours && result.all_colours.length > 0) {
+                    paletteHtml = `
+                        <div class="colour-palette-preview">
+                            ${result.all_colours.slice(0, 5).map(colour => 
+                                `<div class="palette-colour" style="background-colour: ${colour.hex};" title="${colour.colour_name}"></div>`
+                            ).join('')}
+                        </div>
+                    `;
+                }
+                
+                return `
+                    <div class="result-card colour-search-result">
+                        <div class="colour-similarity-score">${similarity}%</div>
+                        <div class="result-image-container">
+                            <img src="${imageUrl}" alt="${filename}" onerror="this.src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\"><rect width=\"200\" height=\"200\" fill=\"%23f0f0f0\"/><text x=\"100\" y=\"100\" text-anchor=\"middle\" fill=\"%23999\">no image</text></svg>'">
+                            ${paletteHtml}
+                        </div>
+                        <div class="result-info">
+                            <div class="result-filename">${filename}</div>
+                            <div class="result-similarity">similarity: ${similarity}%</div>
+                            ${result.matching_colour ? `<div class="result-colour">matching: ${result.matching_colour.colour_name}</div>` : ''}
+                            ${result.caption ? `<div class="result-caption">${result.caption}</div>` : ''}
+                            ${result.category ? `<div class="result-category"><i class="fas fa-tag"></i> ${result.category}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            elements.resultsGrid.innerHTML = resultsHtml;
+        }
+        
+        //store results
+        AppState.searchResults = results;
+        AppState.lastQueryImage = null;
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
@@ -2114,6 +2476,7 @@ document.addEventListener('DOMContentLoaded', () => {
     search.init();
     searchTabs.init();
     textSearch.init();
+    colourSearch.init();
     classification.init();
     analytics.init();
     captions.init();
@@ -2133,3 +2496,4 @@ document.addEventListener('DOMContentLoaded', () => {
 // global functions for inline event handlers
 window.fileUpload = fileUpload;
 window.textSearch = textSearch;
+window.colourSearch = colourSearch;
