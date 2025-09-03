@@ -13,7 +13,11 @@ const AppState = {
     categoryStats: null,
     explanationsVisible: false,
     lastQueryImage: null,
-    explanationResults: []
+    explanationResults: [],
+    textSearchQuery: '',
+    textSearchResults: [],
+    clipEmbeddingsReady: false,
+    textSearchSuggestions: []
 };
 
 //DOM elements
@@ -63,6 +67,15 @@ const elements = {
     tagsSearchBtn: document.getElementById('tagsSearchBtn'),
     categoryStatsGrid: document.getElementById('categoryStatsGrid'),
     tagsCloud: document.getElementById('tagsCloud'),
+    
+    // Text search elements
+    textSearchInput: document.getElementById('textSearchInput'),
+    textSearchBtn: document.getElementById('textSearchBtn'),
+    textSearchSuggestions: document.getElementById('textSearchSuggestions'),
+    textTopK: document.getElementById('textTopK'),
+    textSimilarityThreshold: document.getElementById('textSimilarityThreshold'),
+    textCategoryFilter: document.getElementById('textCategoryFilter'),
+    exampleQueries: document.querySelectorAll('.example-query'),
     
     //caption elements
     captionUploadArea: document.getElementById('captionUploadArea'),
@@ -1712,6 +1725,387 @@ const explanations = {
     }
 };
 
+//text search module
+const textSearch = {
+    init: () => {
+        console.log('Initializing text search...');
+        textSearch.bindEvents();
+        textSearch.checkClipEmbeddingsStatus();
+        textSearch.loadCategoryFilter();
+        textSearch.setupThresholdSlider();
+    },
+    
+    bindEvents: () => {
+        //text search button
+        if (elements.textSearchBtn) {
+            elements.textSearchBtn.addEventListener('click', textSearch.performSearch);
+        }
+        
+        //enter key in search input
+        if (elements.textSearchInput) {
+            elements.textSearchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    textSearch.performSearch();
+                }
+            });
+            
+            //search suggestions
+            elements.textSearchInput.addEventListener('input', textSearch.handleInputChange);
+            elements.textSearchInput.addEventListener('focus', textSearch.showSuggestions);
+            elements.textSearchInput.addEventListener('blur', () => {
+                setTimeout(() => textSearch.hideSuggestions(), 200);
+            });
+        }
+        
+        //example queries
+        if (elements.exampleQueries) {
+            elements.exampleQueries.forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const query = e.target.getAttribute('data-query');
+                    if (elements.textSearchInput) {
+                        elements.textSearchInput.value = query;
+                        textSearch.performSearch();
+                    }
+                });
+            });
+        }
+    },
+    
+    setupThresholdSlider: () => {
+        if (elements.textSimilarityThreshold) {
+            const updateValue = () => {
+                const value = parseFloat(elements.textSimilarityThreshold.value);
+                const valueSpan = elements.textSimilarityThreshold.parentNode.querySelector('.range-value');
+                if (valueSpan) {
+                    valueSpan.textContent = value.toFixed(2);
+                }
+            };
+            
+            elements.textSimilarityThreshold.addEventListener('input', updateValue);
+            updateValue(); 
+        }
+    },
+    
+    checkClipEmbeddingsStatus: async () => {
+        try {
+            const response = await fetch('/api/embeddings/clip/status');
+            const data = await response.json();
+            
+            AppState.clipEmbeddingsReady = data.text_search_ready;
+            
+            //show status message
+            const statusHtml = textSearch.createStatusMessage(data);
+            const textTab = document.getElementById('textTab');
+            
+            if (textTab) {
+                //remove existing status
+                const existingStatus = textTab.querySelector('.text-search-status');
+                if (existingStatus) {
+                    existingStatus.remove();
+                }
+                
+                //add new status at the top
+                textTab.insertAdjacentHTML('afterbegin', statusHtml);
+            }
+            
+            //disable/enable search based on status
+            if (elements.textSearchBtn) {
+                elements.textSearchBtn.disabled = !AppState.clipEmbeddingsReady;
+            }
+            
+        } catch (error) {
+            console.error('Failed to check CLIP embeddings status:', error);
+            toast.show('Failed to check text search readiness', 'error');
+        }
+    },
+    
+    createStatusMessage: (data) => {
+        const { total_images, with_clip_embeddings, percentage_complete, text_search_ready } = data;
+        
+        if (text_search_ready) {
+            return `
+                <div class="text-search-status">
+                    <i class="fas fa-check-circle"></i>
+                    <span>Text search is ready! ${with_clip_embeddings}/${total_images} images have CLIP embeddings (${percentage_complete.toFixed(1)}%)</span>
+                </div>
+            `;
+        } else if (total_images === 0) {
+            return `
+                <div class="text-search-status warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span>No images found. Upload some images first to enable text search.</span>
+                </div>
+            `;
+        } else {
+            return `
+                <div class="text-search-status warning">
+                    <i class="fas fa-hourglass-half"></i>
+                    <span>Text search not ready. ${with_clip_embeddings}/${total_images} images have CLIP embeddings. 
+                    <button class="btn btn-small" onclick="textSearch.generateEmbeddings()">Generate Now</button></span>
+                </div>
+            `;
+        }
+    },
+    
+    generateEmbeddings: async () => {
+        try {
+            toast.show('Generating CLIP embeddings...', 'info');
+            
+            const response = await fetch('/api/embeddings/clip/generate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ force_regenerate: false })
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                toast.show('CLIP embeddings generated successfully!', 'success');
+                setTimeout(() => {
+                    textSearch.checkClipEmbeddingsStatus();
+                }, 1000);
+            } else {
+                throw new Error(data.error || 'Failed to generate embeddings');
+            }
+            
+        } catch (error) {
+            console.error('Failed to generate CLIP embeddings:', error);
+            toast.show(`Failed to generate embeddings: ${error.message}`, 'error');
+        }
+    },
+    
+    loadCategoryFilter: async () => {
+        if (!elements.textCategoryFilter) return;
+        
+        try {
+            const response = await fetch('/api/analytics/categories');
+            const data = await response.json();
+            
+            //clear existing options except "All categories"
+            elements.textCategoryFilter.innerHTML = '<option value="">All categories</option>';
+            
+            if (data.categories) {
+                data.categories.forEach(category => {
+                    const option = document.createElement('option');
+                    option.value = category.category;
+                    option.textContent = `${category.category} (${category.count})`;
+                    elements.textCategoryFilter.appendChild(option);
+                });
+            }
+            
+        } catch (error) {
+            console.error('Failed to load categories:', error);
+        }
+    },
+    
+    handleInputChange: async (e) => {
+        const query = e.target.value.trim();
+        AppState.textSearchQuery = query;
+        
+        if (query.length >= 3) {
+            await textSearch.loadSuggestions(query);
+        } else {
+            textSearch.hideSuggestions();
+        }
+    },
+    
+    loadSuggestions: async (query) => {
+        try {
+            const response = await fetch(`/api/search/text/suggestions?q=${encodeURIComponent(query)}`);
+            const data = await response.json();
+            
+            AppState.textSearchSuggestions = data.suggestions || [];
+            textSearch.displaySuggestions();
+            
+        } catch (error) {
+            console.error('Failed to load suggestions:', error);
+        }
+    },
+    
+    displaySuggestions: () => {
+        if (!elements.textSearchSuggestions || AppState.textSearchSuggestions.length === 0) {
+            textSearch.hideSuggestions();
+            return;
+        }
+        
+        const suggestionsHtml = AppState.textSearchSuggestions
+            .slice(0, 5) //show max 5 suggestions
+            .map(suggestion => `
+                <div class="suggestion-item" onclick="textSearch.selectSuggestion('${suggestion.replace(/'/g, "\\'")}')">${suggestion}</div>
+            `).join('');
+        
+        elements.textSearchSuggestions.innerHTML = suggestionsHtml;
+        elements.textSearchSuggestions.classList.add('show');
+    },
+    
+    selectSuggestion: (suggestion) => {
+        if (elements.textSearchInput) {
+            elements.textSearchInput.value = suggestion;
+            AppState.textSearchQuery = suggestion;
+        }
+        textSearch.hideSuggestions();
+        textSearch.performSearch();
+    },
+    
+    showSuggestions: () => {
+        if (AppState.textSearchSuggestions.length > 0) {
+            elements.textSearchSuggestions.classList.add('show');
+        }
+    },
+    
+    hideSuggestions: () => {
+        if (elements.textSearchSuggestions) {
+            elements.textSearchSuggestions.classList.remove('show');
+        }
+    },
+    
+    performSearch: async () => {
+        const query = elements.textSearchInput ? elements.textSearchInput.value.trim() : AppState.textSearchQuery;
+        
+        if (!query) {
+            toast.show('Please enter a search query', 'warning');
+            return;
+        }
+        
+        if (!AppState.clipEmbeddingsReady) {
+            toast.show('Text search is not ready. Please generate CLIP embeddings first.', 'warning');
+            return;
+        }
+        
+        const topK = elements.textTopK ? parseInt(elements.textTopK.value) : 10;
+        const similarityThreshold = elements.textSimilarityThreshold ? parseFloat(elements.textSimilarityThreshold.value) : 0.1;
+        const categoryFilter = elements.textCategoryFilter ? elements.textCategoryFilter.value : '';
+        
+        AppState.isSearching = true;
+        textSearch.updateSearchUI(true);
+        
+        try {
+            console.log(`Performing text search: "${query}"`);
+            
+            const endpoint = categoryFilter ? '/api/search/text/advanced' : '/api/search/text';
+            const requestBody = {
+                query: query,
+                top_k: topK,
+                similarity_threshold: similarityThreshold
+            };
+            
+            if (categoryFilter) {
+                requestBody.category_filter = categoryFilter;
+                requestBody.confidence_threshold = similarityThreshold;
+            }
+            
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                AppState.textSearchResults = data.results || [];
+                textSearch.displayResults(data);
+                
+                //show results section
+                navigation.showSection('search');
+                if (elements.resultsSection) {
+                    elements.resultsSection.style.display = 'block';
+                    elements.resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
+                
+                toast.show(`Found ${AppState.textSearchResults.length} results for "${query}"`, 'success');
+                
+            } else {
+                throw new Error(data.error || 'Text search failed');
+            }
+            
+        } catch (error) {
+            console.error('Text search failed:', error);
+            toast.show(`Text search failed: ${error.message}`, 'error');
+        } finally {
+            AppState.isSearching = false;
+            textSearch.updateSearchUI(false);
+        }
+    },
+    
+    updateSearchUI: (isSearching) => {
+        if (elements.textSearchBtn) {
+            elements.textSearchBtn.disabled = isSearching;
+            elements.textSearchBtn.innerHTML = isSearching 
+                ? '<i class="fas fa-spinner fa-spin"></i> Searching...'
+                : '<i class="fas fa-search"></i> Search';
+        }
+    },
+    
+    displayResults: (data) => {
+        const results = data.results || [];
+        const query = data.query || AppState.textSearchQuery;
+        
+        //update results header
+        if (elements.resultsCount) {
+            elements.resultsCount.textContent = results.length;
+        }
+        
+        if (elements.searchTime && data.metadata) {
+            elements.searchTime.textContent = `${data.metadata.search_time_ms || 0}ms`;
+        }
+        
+        //show query information
+        if (elements.queryImageName) {
+            elements.queryImageName.textContent = `Text Query: "${query}"`;
+        }
+        
+        if (elements.queryImage) {
+            elements.queryImage.style.display = 'none';
+        }
+        
+        //display results grid
+        if (elements.resultsGrid) {
+            if (results.length === 0) {
+                elements.resultsGrid.innerHTML = `
+                    <div class="no-results">
+                        <i class="fas fa-search"></i>
+                        <h3>No results found</h3>
+                        <p>Try a different search query or adjust the similarity threshold</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            const resultsHtml = results.map(result => {
+                const filename = result.filename || 'unknown.jpg';
+                const imageUrl = `http://localhost:5000/static/processed/${filename.replace('.jpg', '_resized.jpg')}`;
+                const similarity = (result.similarity_score * 100).toFixed(1);
+                
+                return `
+                    <div class="result-card text-search-result">
+                        <div class="text-similarity-score">${similarity}%</div>
+                        <div class="result-image-container">
+                            <img src="${imageUrl}" alt="${filename}" onerror="this.src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\"><rect width=\"200\" height=\"200\" fill=\"%23f0f0f0\"/><text x=\"100\" y=\"100\" text-anchor=\"middle\" fill=\"%23999\">No Image</text></svg>'">
+                        </div>
+                        <div class="result-info">
+                            <div class="result-filename">${filename}</div>
+                            <div class="result-similarity">Similarity: ${similarity}%</div>
+                            ${result.caption ? `<div class="result-caption">${result.caption}</div>` : ''}
+                            ${result.category ? `<div class="result-category"><i class="fas fa-tag"></i> ${result.category}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            elements.resultsGrid.innerHTML = resultsHtml;
+        }
+        
+        //store results for potential explanation
+        AppState.searchResults = results;
+        AppState.lastQueryImage = null; //no query image for text search
+    }
+};
+
 //initialize app
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
@@ -1719,6 +2113,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fileUpload.init();
     search.init();
     searchTabs.init();
+    textSearch.init();
     classification.init();
     analytics.init();
     captions.init();
@@ -1737,3 +2132,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // global functions for inline event handlers
 window.fileUpload = fileUpload;
+window.textSearch = textSearch;

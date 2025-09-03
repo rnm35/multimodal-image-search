@@ -67,6 +67,10 @@
                         <i class="fas fa-search"></i>
                         Visual Similarity
                     </button>
+                    <button class="tab-btn" data-tab="text">
+                        <i class="fas fa-comment"></i>
+                        Text Search
+                    </button>
                     <button class="tab-btn" data-tab="category">
                         <i class="fas fa-tags"></i>
                         By Category
@@ -116,6 +120,60 @@
                                 <i class="fas fa-sliders-h"></i>
                                 Advanced Search
                             </button>
+                        </div>
+                    </div>
+                    
+                    <!-- text search tab -->
+                    <div class="tab-content" id="textTab">
+                        <div class="text-search-area">
+                            <div class="text-search-input-group">
+                                <div class="input-with-suggestions">
+                                    <input type="text" id="textSearchInput" class="text-search-input" 
+                                           placeholder="Describe what you're looking for... (e.g., 'a photo of a sunset over mountains')"
+                                           autocomplete="off">
+                                    <div class="search-suggestions" id="textSearchSuggestions"></div>
+                                </div>
+                                <button class="btn btn-primary" id="textSearchBtn">
+                                    <i class="fas fa-search"></i>
+                                    Search
+                                </button>
+                            </div>
+                            
+                            <div class="text-search-options">
+                                <div class="option-group">
+                                    <label for="textTopK">Number of results:</label>
+                                    <select id="textTopK" class="select-input">
+                                        <option value="5">5 images</option>
+                                        <option value="10" selected>10 images</option>
+                                        <option value="20">20 images</option>
+                                        <option value="50">50 images</option>
+                                    </select>
+                                </div>
+                                <div class="option-group">
+                                    <label for="textSimilarityThreshold">Similarity threshold:</label>
+                                    <input type="range" id="textSimilarityThreshold" class="range-input" 
+                                           min="0.05" max="0.5" step="0.05" value="0.1">
+                                    <span class="range-value">0.10</span>
+                                </div>
+                                <div class="option-group">
+                                    <label for="textCategoryFilter">Filter by category:</label>
+                                    <select id="textCategoryFilter" class="select-input">
+                                        <option value="">All categories</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="text-search-examples">
+                                <p class="examples-label">Try these examples:</p>
+                                <div class="example-queries">
+                                    <button class="example-query" data-query="a photo of a sunset">sunset</button>
+                                    <button class="example-query" data-query="people playing sports">sports</button>
+                                    <button class="example-query" data-query="a landscape photo">landscape</button>
+                                    <button class="example-query" data-query="urban architecture">architecture</button>
+                                    <button class="example-query" data-query="animals in nature">animals</button>
+                                    <button class="example-query" data-query="food photography">food</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     
