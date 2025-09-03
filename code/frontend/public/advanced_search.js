@@ -320,17 +320,25 @@ const AdvancedSearch = {
     
     //display category search results  
     displayCategoryResults(data) {
-        
+        this.showResultsSection();
+        this.updateResultsInfo(data.results.length, 0, `Category: ${data.category}`);
+        this.displayResultsGrid(data.results, 'category');
     },
     
     //display tags search results
     displayTagsResults(data) {
-        
+        this.showResultsSection();
+        this.updateResultsInfo(data.results.length, 0, `Tags: ${data.search_tags.join(', ')}`);
+        this.displayResultsGrid(data.results, 'tags');
     },
     
     //show results section
     showResultsSection() {
-        
+        const resultsSection = document.getElementById('results');
+        if (resultsSection) {
+            resultsSection.style.display = 'block';
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }
     },
     
     //update results information display
@@ -353,22 +361,78 @@ const AdvancedSearch = {
     
     //update query image display
     updateQueryImageDisplay(filename) {
-
+        const queryImage = document.getElementById('queryImage');
+        const queryImageName = document.getElementById('queryImageName');
+        
+        if (queryImage && filename) {
+            queryImage.src = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="%23ddd"/><text x="50" y="50" text-anchor="middle" dy=".3em" font-family="Arial" font-size="12">Query</text></svg>`;
+            queryImage.alt = `Query: ${filename}`;
+        }
+        
+        if (queryImageName) {
+            queryImageName.textContent = filename || 'Query Image';
+        }
     },
     
     //display results grid
     displayResultsGrid(results, searchType = 'similarity') {
+        const resultsGrid = document.getElementById('resultsGrid');
+        if (!resultsGrid) return;
         
+        resultsGrid.innerHTML = results.map((result, index) => `
+            <div class="result-item" data-filename="${result.filename}">
+                <div class="result-image-container">
+                    <img src="/static/processed/${result.filename}" 
+                         alt="${result.display_caption || result.filename}"
+                         loading="lazy"
+                         onerror="this.src='data:image/svg+xml,<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"200\\" height=\\"200\\"><rect width=\\"200\\" height=\\"200\\" fill=\\"%23f0f0f0\\"/><text x=\\"100\\" y=\\"100\\" text-anchor=\\"middle\\" dy=\\".3em\\" font-family=\\"Arial\\" font-size=\\"14\\">Image</text></svg>'">
+                    <div class="result-overlay">
+                        <div class="result-rank">#${result.rank || index + 1}</div>
+                        <div class="result-score">${this.formatScore(result.similarity_score, searchType)}</div>
+                    </div>
+                </div>
+                <div class="result-info">
+                    <div class="result-filename">${result.filename}</div>
+                    ${result.display_caption ? `<div class="result-caption">${result.display_caption}</div>` : ''}
+                    ${result.category ? `<div class="result-category">${result.category}</div>` : ''}
+                    ${this.formatAdditionalInfo(result, searchType)}
+                </div>
+            </div>
+        `).join('');
     },
     
     //format score based on search type
     formatScore(score, searchType) {
-        
+        if (searchType === 'category') {
+            return 'Category Match';
+        } else if (searchType === 'tags') {
+            return 'Tag Match';
+        } else {
+            return `${(score * 100).toFixed(1)}%`;
+        }
     },
     
     //format additional information
     formatAdditionalInfo(result, searchType) {
+        const info = [];
         
+        if (result.classification_confidence) {
+            info.push(`Confidence: ${(result.classification_confidence * 100).toFixed(1)}%`);
+        }
+        
+        if (result.quality_score) {
+            info.push(`Quality: ${result.quality_score.toFixed(2)}`);
+        }
+        
+        if (result.has_faces) {
+            info.push('👤 Faces');
+        }
+        
+        if (result.has_text) {
+            info.push('📝 Text');
+        }
+        
+        return info.length > 0 ? `<div class="result-metadata">${info.join(' • ')}</div>` : '';
     },
     
     //display filters applied
@@ -392,6 +456,28 @@ const AdvancedSearch = {
         this.showLoading('Running Precision@K evaluation...');
         
         try {
+            const requestBody = {
+                sample_size: Math.min(sampleSize, this.config.maxSampleSize),
+                k_values: [1, 3, 5, 10]
+            };
+            
+            const response = await fetch(`${this.config.apiBaseUrl}/evaluation/precision_at_k`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                this.state.evaluationResults = data.evaluation_result;
+                this.displayEvaluationResults(data.evaluation_result);
+                this.showToast('Evaluation completed successfully', 'success');
+            } else {
+                throw new Error(data.error || 'Evaluation failed');
+            }
             
         } catch (error) {
             console.error('Evaluation error:', error);
@@ -403,11 +489,38 @@ const AdvancedSearch = {
     
     //display evaluation results
     displayEvaluationResults(results) {
+        const container = document.getElementById('evaluationResults');
+        if (!container) return;
         
+        const avgPrecisions = results.average_precisions;
+        
+        container.innerHTML = `
+            <div class="evaluation-summary">
+                <h3>Precision@K Results</h3>
+                <div class="precision-scores">
+                    ${Object.entries(avgPrecisions).map(([k, precision]) => `
+                        <div class="precision-item">
+                            <span class="precision-label">Precision@${k}:</span>
+                            <span class="precision-value">${(precision * 100).toFixed(2)}%</span>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="evaluation-metadata">
+                    <p>Evaluated ${results.successful_queries} queries</p>
+                    <p>Evaluation time: ${results.evaluation_time_seconds}s</p>
+                </div>
+            </div>
+        `;
+        
+        container.style.display = 'block';
     },
     
     // initialise performance analytics
     initPerformanceAnalytics() {
+        const refreshBtn = document.getElementById('refreshPerformanceBtn');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', () => this.loadPerformanceAnalytics());
+        }
         
         // load initial analytics
         this.loadPerformanceAnalytics();
@@ -415,7 +528,17 @@ const AdvancedSearch = {
     
     // load performance analytics
     async loadPerformanceAnalytics() {
-        
+        try {
+            const response = await fetch(`${this.config.apiBaseUrl}/analytics/search_performance`);
+            const data = await response.json();
+            
+            if (data.success) {
+                this.updatePerformanceDisplay(data);
+            }
+            
+        } catch (error) {
+            console.error('Failed to load performance analytics:', error);
+        }
     },
     
     // update various performance metrics displays
