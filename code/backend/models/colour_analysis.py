@@ -7,13 +7,13 @@ import logging
 from PIL import Image
 from sklearn.cluster import KMeans
 from typing import List, Dict, Any, Tuple, Optional
-import webcolours
+import webcolors
 
 #configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-class colourAnalyzer:
+class ColourAnalyzer:
     #colour analysis system for extracting dominant colours and enabling colour-based filtering
     
     def __init__(self, n_colours=5):
@@ -42,7 +42,7 @@ class colourAnalyzer:
                 raise ValueError(f"Could not load image: {image_path}")
             
             #convert from bgr to rgb
-            image = cv2.cvtcolour(image, cv2.colour_BGR2RGB)
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             
             #reshape image to be a list of pixels
             pixels = image.reshape((-1, 3))
@@ -111,12 +111,12 @@ class colourAnalyzer:
         #get closest css colour name for rgb values
         try:
             #try to get exact match first
-            return webcolours.rgb_to_name(rgb)
+            return webcolors.rgb_to_name(rgb)
         except ValueError:
             #find closest colour name
             min_colours = {}
-            for key, name in webcolours.CSS3_HEX_TO_NAMES.items():
-                r_c, g_c, b_c = webcolours.hex_to_rgb(key)
+            for key, name in webcolors.CSS3_HEX_TO_NAMES.items():
+                r_c, g_c, b_c = webcolors.hex_to_rgb(key)
                 rd = (r_c - rgb[0]) ** 2
                 gd = (g_c - rgb[1]) ** 2
                 bd = (b_c - rgb[2]) ** 2
@@ -214,11 +214,13 @@ class colourAnalyzer:
             
             c.execute('''
                 UPDATE images SET 
+                    dominant_colors = ?,
                     dominant_colours = ?,
                     colour_palette = ?,
                     colour_diversity = ?
                 WHERE id = ?
             ''', (
+                json.dumps(colour_analysis['dominant_colours']),
                 json.dumps(colour_analysis['dominant_colours']),
                 colour_analysis['colour_palette'],
                 colour_analysis['colour_diversity'],
@@ -246,7 +248,7 @@ class colourAnalyzer:
             c.execute('''
                 SELECT id, filename, filepath FROM images 
                 WHERE processing_status = "completed" 
-                AND (dominant_colours IS NULL OR dominant_colours = "")
+                AND (dominant_colors IS NULL OR dominant_colors = "")
             ''')
         
         images = c.fetchall()
@@ -254,9 +256,15 @@ class colourAnalyzer:
         
         if not images:
             logger.info("No images need colour analysis")
-            return
+            return {
+                'processed_count': 0,
+                'skipped_count': 0,
+                'total_images': 0
+            }
         
         processed_count = 0
+        skipped_count = 0
+        total_images = len(images)
         
         for image_id, filename, filepath in images:
             try:
@@ -267,6 +275,7 @@ class colourAnalyzer:
                 
                 if not os.path.exists(processed_path):
                     logger.warning(f"Processed image not found: {processed_path}")
+                    skipped_count += 1
                     continue
                 
                 self.update_image_colours(image_id, filename, processed_path)
@@ -274,9 +283,15 @@ class colourAnalyzer:
                 
             except Exception as e:
                 logger.error(f"Failed to analyze colours for {filename}: {e}")
+                skipped_count += 1
                 continue
         
         logger.info(f"Batch colour analysis complete: {processed_count} images processed")
+        return {
+            'processed_count': processed_count,
+            'skipped_count': skipped_count,
+            'total_images': total_images
+        }
     
     def search_by_colour(self, target_colour: str, similarity_threshold: float = 0.7, top_k: int = 20) -> List[Dict[str, Any]]:
         #search for images with similar dominant colours
@@ -287,7 +302,7 @@ class colourAnalyzer:
             else:
                 #assume it's a colour name
                 try:
-                    target_rgb = webcolours.name_to_rgb(target_colour.lower())
+                    target_rgb = webcolors.name_to_rgb(target_colour.lower())
                 except ValueError:
                     raise ValueError(f"Invalid colour: {target_colour}")
             
@@ -358,8 +373,8 @@ class colourAnalyzer:
             return results
             
         except Exception as e:
-            logger.error(f"colour search failed for {target_colour}: {e}")
-            raise Exception(f"colour search failed: {str(e)}")
+            logger.error(f"Colour search failed for {target_colour}: {e}")
+            raise Exception(f"Colour search failed: {str(e)}")
     
     def get_colour_statistics(self) -> Dict[str, Any]:
         #get statistics about colours in the database
@@ -420,7 +435,7 @@ def get_colour_analyzer():
     
     if _colour_analyzer_instance is None:
         logger.info("Initializing global colour analyzer...")
-        _colour_analyzer_instance = colourAnalyzer()
+        _colour_analyzer_instance = ColourAnalyzer()
     
     return _colour_analyzer_instance
 
@@ -438,6 +453,11 @@ def batch_analyze_colours(force_reanalyze=False):
     #convenience function for batch colour analysis
     analyzer = get_colour_analyzer()
     return analyzer.batch_analyze_colours(force_reanalyze)
+
+def get_colour_statistics():
+    #convenience function to get colour statistics
+    analyzer = get_colour_analyzer()
+    return analyzer.get_colour_statistics()
 
 
 if __name__ == "__main__":
@@ -471,8 +491,8 @@ if __name__ == "__main__":
         print(f"Analyzing colours in: {image_path}")
         
         analysis = analyze_image_colours(image_path)
-        print(f"colour palette: {analysis['colour_palette']}")
-        print(f"colour diversity: {analysis['colour_diversity']:.3f}")
+        print(f"Colour palette: {analysis['colour_palette']}")
+        print(f"Colour diversity: {analysis['colour_diversity']:.3f}")
         print("\nDominant colours:")
         
         for colour in analysis['dominant_colours']:

@@ -68,7 +68,15 @@ class ImageSearcher:
                     print(f"[DEBUG] Processing result {i}: index={idx}, distance={distance}")
                     metadata = self._get_image_metadata(idx)
                     if metadata:
-                        metadata['similarity_score'] = float(1.0 / (1.0 + distance))  #convert distance to similarity
+                        #better similarity calculation using inverse square root
+                        #this gives more gradual falloff than exponential
+                        if distance == 0:
+                            similarity = 1.0  # Perfect match
+                        else:
+                            #use inverse square root for gradual decline
+                            similarity = 1.0 / np.sqrt(1.0 + distance)
+                        metadata['similarity_score'] = float(max(0.0, similarity))
+                        print(f"[DEBUG] Distance: {distance:.4f} -> Similarity: {similarity:.4f} ({similarity*100:.1f}%)")
                         metadata['rank'] = i + 1
                         results.append(metadata)
                         print(f"[DEBUG] Added result: {metadata['filename']}")
@@ -124,11 +132,12 @@ class ImageSearcher:
             #first try to find by exact embedding path match
             embedding_dir = os.path.join(self.base_dir, 'data', 'faiss_index')
             embedding_path = os.path.join(embedding_dir, embedding_filename)
+            # Select all metadata including classification data
             c.execute('''
-                SELECT id, filename, filepath, embedding_path, caption, auto_caption 
+                SELECT id, filename, filepath, embedding_path, auto_caption, primary_category, classification_confidence
                 FROM images 
-                WHERE embedding_path = ? OR resnet_embedding_path = ?
-            ''', (embedding_path, embedding_path))
+                WHERE embedding_path = ?
+            ''', (embedding_path,))
             
             row = c.fetchone()
             
@@ -138,7 +147,7 @@ class ImageSearcher:
                 extensions = ['.jpg', '.jpeg', '.png', '.JPG', '.JPEG', '.PNG']
                 for ext in extensions:
                     c.execute('''
-                        SELECT id, filename, filepath, embedding_path, caption, auto_caption 
+                        SELECT id, filename, filepath, embedding_path, auto_caption, primary_category, classification_confidence
                         FROM images 
                         WHERE filename = ?
                     ''', (f"{base_filename}{ext}",))
@@ -149,7 +158,7 @@ class ImageSearcher:
             # if still not found, try partial filename matching
             if not row:
                 c.execute('''
-                    SELECT id, filename, filepath, embedding_path, caption, auto_caption 
+                    SELECT id, filename, filepath, embedding_path, auto_caption, primary_category, classification_confidence
                     FROM images 
                     WHERE filename LIKE ?
                 ''', (f"{base_filename}%",))
@@ -164,8 +173,10 @@ class ImageSearcher:
                     'filename': row[1],
                     'filepath': row[2],
                     'embedding_path': row[3],
-                    'caption': row[4] or row[5] or '',  # use caption or auto_caption
-                    'auto_caption': row[5] or ''
+                    'caption': row[4] or '',  # auto_caption
+                    'auto_caption': row[4] or '',
+                    'primary_category': row[5] or 'unknown',
+                    'classification_confidence': row[6] or 0.0
                 }
             else:
                 print(f"[DEBUG] No metadata found for base filename: {base_filename}")

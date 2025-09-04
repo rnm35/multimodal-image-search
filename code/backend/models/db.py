@@ -56,14 +56,14 @@ def init_db():
         )
     ''')
     
-    #indexes for improved query performance
+    #add new columns to existing tables if they don't exist
+    _migrate_existing_schema(c)
+    
+    #indexes for improved query performance (after migration)
     c.execute('CREATE INDEX IF NOT EXISTS idx_filename ON images(filename)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_primary_category ON images(primary_category)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_processing_status ON images(processing_status)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_created_at ON images(created_at)')
-    
-    #add new columns to existing tables if they don't exist
-    _migrate_existing_schema(c)
     
     conn.commit()
     conn.close()
@@ -88,14 +88,18 @@ def _migrate_existing_schema(cursor):
         ('clip_embedding_path', 'TEXT'),
         ('caption_generated_at', 'TIMESTAMP'),
         ('classification_generated_at', 'TIMESTAMP'),
-        ('last_updated', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP'),
-        ('processing_status', 'TEXT DEFAULT "pending"'),
+        ('last_updated', 'TIMESTAMP'),
+        ('processing_status', 'TEXT'),
         ('quality_score', 'REAL'),
-        ('has_faces', 'BOOLEAN DEFAULT 0'),
-        ('has_text', 'BOOLEAN DEFAULT 0'),
+        ('has_faces', 'BOOLEAN'),
+        ('has_text', 'BOOLEAN'),
         ('search_keywords', 'TEXT'),
         ('dominant_colors', 'TEXT'),
-        ('image_complexity', 'REAL')
+        ('dominant_colours', 'TEXT'),
+        ('colour_palette', 'TEXT'),
+        ('colour_diversity', 'REAL'),
+        ('image_complexity', 'REAL'),
+        ('created_at', 'TIMESTAMP')
     ]
     
     # add missing columns
