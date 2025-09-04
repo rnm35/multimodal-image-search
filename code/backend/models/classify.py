@@ -1,5 +1,11 @@
 import torch
-import clip
+# import clip  # Temporarily disabled - install clip-by-openai if needed
+try:
+    import clip
+    CLIP_AVAILABLE = True
+except ImportError:
+    CLIP_AVAILABLE = False
+    clip = None
 from PIL import Image
 import logging
 import os

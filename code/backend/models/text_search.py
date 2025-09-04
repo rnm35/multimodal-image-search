@@ -1,5 +1,11 @@
 import torch
-import clip
+# import clip  # Temporarily disabled - install clip-by-openai if needed
+try:
+    import clip
+    CLIP_AVAILABLE = True
+except ImportError:
+    CLIP_AVAILABLE = False
+    clip = None
 import numpy as np
 import sqlite3
 import os
@@ -53,7 +59,7 @@ class TextToImageSearcher:
             else:
                 raise RuntimeError(f"Failed to load CLIP model on CPU: {e}")
     
-    def encode_text(self, text_query: str) -> np.ndarray
+    def encode_text(self, text_query: str) -> np.ndarray:
         #encode text query into clip embedding space 
         try:
             logger.debug(f"Encoding text query: '{text_query}'") #natural language description ("a photo of a sunset")
