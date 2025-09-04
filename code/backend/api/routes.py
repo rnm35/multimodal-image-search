@@ -2,6 +2,7 @@ import os
 import sqlite3
 import numpy as np
 import time
+import json
 from flask import Blueprint, jsonify, request
 from werkzeug.utils import secure_filename
 from models.preprocess import resize_image
@@ -9,16 +10,33 @@ from models.extract import extract_features
 from models.search import search_similar_images
 from models.build_faiss_index import build_and_save_index
 from models.sync_database import sync_database_with_files
-from models.caption import caption_image, get_captioner
-from models.classify import classify_image, generate_tags, get_classifier
-from models.gradcam import generate_gradcam, explain_similarity_search, get_gradcam
+from models.ai_config import ENABLE_CAPTIONING, ENABLE_CLASSIFICATION, ENABLE_CLIP_SEARCH, ENABLE_GRADCAM
+
+#conditional ai imports
+if ENABLE_CAPTIONING:
+    from models.caption import caption_image, get_captioner
+if ENABLE_CLASSIFICATION:
+    from models.classify import classify_image, generate_tags, get_classifier
+if ENABLE_GRADCAM:
+    from models.gradcam import generate_gradcam, explain_similarity_search, get_gradcam
+if ENABLE_CLIP_SEARCH:
+    from models.text_search import search_by_text, generate_clip_embeddings, get_text_searcher
+
 from models.db import (update_caption_metadata, update_processing_status, 
                       update_classification_metadata, get_images_needing_classification,
                       get_images_by_category, get_classification_stats, search_by_tags)
-from models.text_search import search_by_text, generate_clip_embeddings, get_text_searcher
 from models.colour_analysis import get_colour_analyzer, search_by_colour, batch_analyze_colours
 
 api_bp = Blueprint("api", __name__)
+
+#global cancellation flags for different processes
+cancellation_flags = {
+    'batch_upload': False,
+    'batch_captions': False,
+    'batch_classifications': False,
+    'batch_colors': False,
+    'batch_processing': False
+}
 
 #path configurs
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -36,7 +54,29 @@ os.makedirs(GRADCAM_FOLDER, exist_ok=True)
 @api_bp.route("/ping", methods=["GET"])
 def ping():
     #health check endpoint
-    return jsonify({"message": "Reverse Image Search API is running", "status": "healthy"})
+    return jsonify({"status": "ok", "message": "API is running"})
+
+@api_bp.route("/debug/classify", methods=["GET"])
+def debug_classify():
+    #debug endpoint to check if classify route is registered
+    try:
+        from models.classify import classify_image
+        return jsonify({"status": "ok", "message": "CLIP classification is available"})
+    except Exception as e:
+        return jsonify({"status": "error", "message": f"CLIP classification not available: {str(e)}"})
+
+@api_bp.route("/debug/routes", methods=["GET"])
+def debug_routes():
+    #debug endpoint to list all registered routes
+    from flask import current_app
+    routes = []
+    for rule in current_app.url_map.iter_rules():
+        routes.append({
+            'endpoint': rule.endpoint,
+            'methods': list(rule.methods),
+            'rule': rule.rule
+        })
+    return jsonify({"routes": routes})
 
 @api_bp.route('/upload', methods=['POST'])
 def upload_image():
@@ -46,6 +86,10 @@ def upload_image():
     
     file = request.files['image']
     filename = secure_filename(file.filename)
+    
+    #check for simple mode (skip ai processing for faster bulk uploads)
+    simple_mode = request.form.get('simple_mode', 'false').lower() == 'true'
+    print(f"[INFO] Upload mode: {'Simple' if simple_mode else 'Full'} for {filename}")
     
     #generate file paths
     raw_path = os.path.abspath(os.path.join(UPLOAD_FOLDER, filename))
@@ -63,42 +107,58 @@ def upload_image():
         features = extract_features(processed_path)
         np.save(embedding_path, features)
         
-        #step 3 generate automatic caption using BLIP
+        #step 3 generate automatic caption using BLIP (skip in simple mode)
         auto_caption = None
         caption_confidence = None
         
-        try:
-            print(f"[INFO] Generating automatic caption for: {filename}")
-            auto_caption = caption_image(processed_path)  #use processed image for better quality
-            caption_confidence = 0.85  #placeholder - enhance with actual confidence scoring later
-            print(f"[INFO] Generated caption: '{auto_caption}'")
-            
-        except Exception as caption_error:
-            print(f"[WARNING] Caption generation failed for {filename}: {caption_error}")
-            #continue with upload even if captioning fails
+        if not simple_mode and ENABLE_CAPTIONING:
+            try:
+                print(f"[INFO] Generating automatic caption for: {filename}")
+                auto_caption = caption_image(processed_path)  #use processed image for better quality
+                caption_confidence = 0.85  #placeholder - enhance with actual confidence scoring later
+                print(f"[INFO] Generated caption: '{auto_caption}'")
+                
+            except Exception as caption_error:
+                print(f"[WARNING] Caption generation failed for {filename}: {caption_error}")
+                #continue with upload even if captioning fails
+                auto_caption = ""
+                caption_confidence = 0.0
+        else:
+            if simple_mode:
+                print(f"[INFO] Simple mode - skipping captioning for: {filename}")
+            else:
+                print(f"[INFO] Captioning disabled, skipping for: {filename}")
             auto_caption = ""
             caption_confidence = 0.0
         
-        #step 3.5 generate automatic classification using CLIP
+        #step 3.5 generate automatic classification using CLIP (skip in simple mode)
         primary_category = None
         classification_confidence = None
         classification_tags = []
         
-        try:
-            print(f"[INFO] Generating automatic classification for: {filename}")
-            classification_result = classify_image(processed_path, 'general', 3)
-            primary_category = classification_result['primary_category']
-            classification_confidence = classification_result['confidence_score']
-            
-            #generate tags
-            tags = generate_tags(processed_path, threshold=0.3)
-            classification_tags = [tag['tag'] for tag in tags[:10]]  #top 10 tags
-            
-            print(f"[INFO] Generated classification: '{primary_category}' with tags: {classification_tags[:3]}")
-            
-        except Exception as classify_error:
-            print(f"[WARNING] Classification failed for {filename}: {classify_error}")
-            #continue with upload even if classification fails
+        if not simple_mode and ENABLE_CLASSIFICATION:
+            try:
+                print(f"[INFO] Generating automatic classification for: {filename}")
+                classification_result = classify_image(processed_path, 'general', 3)
+                primary_category = classification_result['primary_category']
+                classification_confidence = classification_result['confidence_score']
+                
+                #generate tags
+                tags = generate_tags(processed_path, threshold=0.3)
+                classification_tags = [tag['tag'] for tag in tags[:10]]  #top 10 tags
+                
+                print(f"[INFO] Generated classification: '{primary_category}' with tags: {classification_tags[:3]}")
+                
+            except Exception as classify_error:
+                print(f"[WARNING] Classification failed for {filename}: {classify_error}")
+                #continue with upload even if classification fails
+                primary_category = "unknown"
+                classification_confidence = 0.0
+        else:
+            if simple_mode:
+                print(f"[INFO] Simple mode - skipping classification for: {filename}")
+            else:
+                print(f"[INFO] Classification disabled, skipping for: {filename}")
             primary_category = "unknown"
             classification_confidence = 0.0
         
@@ -142,28 +202,29 @@ def upload_image():
                 conn.close()
             #continue processing - don't fail the upload
         
-        #step 4.5 analyze colours
-        try:
-            print(f"[INFO] analyzing colours for: {filename}")
-            analyzer = get_colour_analyzer()
-            
-            #get the image id from database
-            conn = sqlite3.connect(DB_PATH)
-            c = conn.cursor()
-            c.execute('SELECT id FROM images WHERE filename = ?', (filename,))
-            image_result = c.fetchone()
-            conn.close()
-            
-            if image_result:
-                image_id = image_result[0]
-                analyzer.update_image_colours(image_id, filename, processed_path)
-                print(f"[INFO] colour analysis completed for: {filename}")
-            else:
-                print(f"[WARNING] could not find image record for colour analysis: {filename}")
+        #step 4.5 analyze colours (skip in simple mode)
+        if not simple_mode:
+            try:
+                print(f"[INFO] analyzing colours for: {filename}")
+                analyzer = get_colour_analyzer()
                 
-        except Exception as colour_error:
-            print(f"[WARNING] colour analysis failed for {filename}: {colour_error}")
-            #continue with upload even if colour analysis fails
+                #get the image id from database
+                conn = sqlite3.connect(DB_PATH)
+                c = conn.cursor()
+                c.execute('SELECT id FROM images WHERE filename = ?', (filename,))
+                image_result = c.fetchone()
+                conn.close()
+                
+                if image_result:
+                    image_id = image_result[0]
+                    analyzer.update_image_colours(image_id, filename, processed_path)
+                else:
+                    print(f"[WARNING] Could not find image {filename} in database for colour analysis")
+                    
+            except Exception as colour_error:
+                print(f"[ERROR] colour analysis failed for {filename}: {colour_error}")
+        else:
+            print(f"[INFO] Simple mode - skipping colour analysis for: {filename}")
         
         #step 5 faiss index rebuilding
         rebuild_index = request.form.get('rebuild_index', 'false').lower() == 'true'
@@ -181,8 +242,15 @@ def upload_image():
                 #don't fail upload if index rebuild fails
         
         # enhanced response with caption and classification data
+        message = 'Upload, resize, and feature extraction successful'
+        if not simple_mode:
+            message += ', caption generation, and classification successful'
+        else:
+            message += ' (simple mode - AI processing skipped for faster upload)'
+        
         response_data = {
-            'message': 'Upload, resize, feature extraction, caption generation, and classification successful',
+            'message': message,
+            'simple_mode': simple_mode,
             'resized_path': processed_path,
             'embedding_path': embedding_path,
             'auto_caption': auto_caption,
@@ -209,6 +277,274 @@ def upload_image():
         print(f"[DEBUG] embedding_path: {embedding_path}")
         return jsonify({'error': str(e)}), 500
 
+@api_bp.route('/batch/process', methods=['POST'])
+def batch_process_ai():
+    #process ai features for images that haven't been processed yet
+    try:
+        data = request.get_json() or {}
+        features = data.get('features', ['captions', 'classifications', 'colors'])  #default to all
+        limit = data.get('limit', 50)  #process in batches
+        force = data.get('force', False)  #reprocess existing data
+        
+        #reset cancellation flag when starting
+        global cancellation_flags
+        cancellation_flags['batch_processing'] = False
+        
+        results = {
+            'processed': 0,
+            'skipped': 0,
+            'errors': 0,
+            'cancelled': False,
+            'features_processed': []
+        }
+        
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        #process captions
+        if 'captions' in features:
+            if force:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" LIMIT ?', (limit,))
+            else:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" AND (auto_caption IS NULL OR auto_caption = "") LIMIT ?', (limit,))
+            
+            caption_images = c.fetchall()
+            
+            for image_id, filename, processed_path in caption_images:
+                #check for cancellation before processing each item
+                if cancellation_flags['batch_processing']:
+                    print(f"[INFO] Caption processing cancelled by user")
+                    results['cancelled'] = True
+                    break
+                
+                try:
+                    if ENABLE_CAPTIONING:
+                        #construct absolute path - processed_path is relative to code directory
+                        if os.path.isabs(processed_path):
+                            abs_path = processed_path
+                        else:
+                            abs_path = os.path.join(BASE_DIR, processed_path)
+                        caption = caption_image(abs_path)
+                        
+                        c.execute('UPDATE images SET auto_caption = ?, last_updated = datetime("now") WHERE id = ?', 
+                                (caption, image_id))
+                        results['processed'] += 1
+                        print(f"[INFO] Generated caption for {filename}: {caption}")
+                    else:
+                        results['skipped'] += 1
+                except Exception as e:
+                    print(f"[ERROR] Caption generation failed for {filename}: {e}")
+                    results['errors'] += 1
+            
+            results['features_processed'].append('captions')
+        
+        #process classifications
+        if 'classifications' in features:
+            if force:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" LIMIT ?', (limit,))
+            else:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" AND (primary_category IS NULL OR primary_category = "unknown") LIMIT ?', (limit,))
+            
+            classify_images = c.fetchall()
+            
+            for image_id, filename, processed_path in classify_images:
+                #check for cancellation before processing each item
+                if cancellation_flags['batch_processing']:
+                    print(f"[INFO] Classification processing cancelled by user")
+                    results['cancelled'] = True
+                    break
+                
+                try:
+                    if ENABLE_CLASSIFICATION:
+                        #construct absolute path - processed_path is relative to code directory
+                        if os.path.isabs(processed_path):
+                            abs_path = processed_path
+                        else:
+                            abs_path = os.path.join(BASE_DIR, processed_path)
+                        classification_result = classify_image(abs_path, 'general', 3)
+                        
+                        primary_category = classification_result['primary_category']
+                        classification_confidence = classification_result['confidence_score']
+                        
+                        #generate tags (simplified for batch processing)
+                        try:
+                            tags = generate_tags(abs_path, threshold=0.3)
+                            classification_tags = [tag['tag'] for tag in tags[:10]]
+                            tags_json = json.dumps(classification_tags)
+                        except:
+                            #fallback if tag generation fails
+                            classification_tags = []
+                            tags_json = json.dumps([])
+                        
+                        c.execute('''UPDATE images SET 
+                                   primary_category = ?, 
+                                   classification_confidence = ?, 
+                                   classification_tags = ?, 
+                                   last_updated = datetime("now") 
+                                   WHERE id = ?''', 
+                                (primary_category, classification_confidence, tags_json, image_id))
+                        
+                        results['processed'] += 1
+                        print(f"[INFO] Generated classification for {filename}: {primary_category}")
+                    else:
+                        results['skipped'] += 1
+                except Exception as e:
+                    print(f"[ERROR] Classification failed for {filename}: {e}")
+                    results['errors'] += 1
+            
+            results['features_processed'].append('classifications')
+        
+        #process colours
+        if 'colors' in features:
+            if force:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" LIMIT ?', (limit,))
+            else:
+                c.execute('SELECT id, filename, filepath FROM images WHERE processing_status = "completed" AND (dominant_colours IS NULL OR dominant_colours = "" OR dominant_colours = "[]") LIMIT ?', (limit,))
+            
+            color_images = c.fetchall()
+            
+            for image_id, filename, processed_path in color_images:
+                #check for cancellation before processing each item
+                if cancellation_flags['batch_processing']:
+                    print(f"[INFO] Colour processing cancelled by user")
+                    results['cancelled'] = True
+                    break
+                
+                try:
+                    #construct absolute path - processed_path is relative to code directory
+                    if os.path.isabs(processed_path):
+                        abs_path = processed_path
+                    else:
+                        abs_path = os.path.join(BASE_DIR, processed_path)
+                    analyzer = get_colour_analyzer()
+                    analyzer.update_image_colours(image_id, filename, abs_path)
+                    results['processed'] += 1
+                    print(f"[INFO] Generated colour analysis for {filename}")
+                except Exception as e:
+                    print(f"[ERROR] Colour analysis failed for {filename}: {e}")
+                    results['errors'] += 1
+            
+            results['features_processed'].append('colors')
+        
+        conn.commit()
+        conn.close()
+        
+        #create appropriate message based on results
+        if results['cancelled']:
+            message = f'Batch processing cancelled by user'
+        elif results['processed'] > 0:
+            message = f'Batch processing completed successfully'
+        else:
+            message = f'No items needed processing'
+        
+        return jsonify({
+            'success': True,
+            'message': message,
+            'results': results
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Batch processing failed: {e}")
+        return jsonify({'error': f'Batch processing failed: {str(e)}'}), 500
+
+@api_bp.route('/batch/test', methods=['GET'])
+def batch_test():
+    #simple test endpoint to verify API is working
+    return jsonify({
+        'status': 'success',
+        'message': 'Batch API is working',
+        'timestamp': time.time()
+    })
+
+@api_bp.route('/batch/cancel', methods=['POST'])
+def cancel_batch_processing():
+    #cancel ongoing batch processing
+    try:
+        data = request.get_json() or {}
+        process_type = data.get('process_type', 'batch_processing')
+        
+        if process_type in cancellation_flags:
+            cancellation_flags[process_type] = True
+            print(f"[INFO] Cancellation requested for: {process_type}")
+            return jsonify({
+                'success': True,
+                'message': f'Cancellation requested for {process_type}. Will stop after current item completes.',
+                'process_type': process_type
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': f'Unknown process type: {process_type}'
+            }), 400
+    except Exception as e:
+        print(f"[ERROR] Cancel request failed: {e}")
+        return jsonify({'error': f'Cancel request failed: {str(e)}'}), 500
+
+@api_bp.route('/batch/reset-flags', methods=['POST'])
+def reset_cancellation_flags():
+    #reset all cancellation flags (used when starting new processes)
+    try:
+        global cancellation_flags
+        for key in cancellation_flags:
+            cancellation_flags[key] = False
+        
+        print("[INFO] All cancellation flags reset")
+        return jsonify({
+            'success': True,
+            'message': 'All cancellation flags reset'
+        })
+    except Exception as e:
+        print(f"[ERROR] Flag reset failed: {e}")
+        return jsonify({'error': f'Flag reset failed: {str(e)}'}), 500
+
+@api_bp.route('/batch/status', methods=['GET'])
+def batch_processing_status():
+    #get status of ai processing for all images
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        #total images
+        c.execute('SELECT COUNT(*) FROM images WHERE processing_status = "completed"')
+        total_images = c.fetchone()[0]
+        
+        #images with captions
+        c.execute('SELECT COUNT(*) FROM images WHERE auto_caption IS NOT NULL AND auto_caption != ""')
+        captioned = c.fetchone()[0]
+        
+        #images with classifications
+        c.execute('SELECT COUNT(*) FROM images WHERE primary_category IS NOT NULL AND primary_category != "unknown"')
+        classified = c.fetchone()[0]
+        
+        #images with colour analysis
+        c.execute('SELECT COUNT(*) FROM images WHERE dominant_colours IS NOT NULL AND dominant_colours != "" AND dominant_colours != "[]"')
+        colored = c.fetchone()[0]
+        
+        conn.close()
+        
+        return jsonify({
+            'total_images': total_images,
+            'captions': {
+                'processed': captioned,
+                'remaining': total_images - captioned,
+                'percentage': (captioned / total_images * 100) if total_images > 0 else 0
+            },
+            'classifications': {
+                'processed': classified,
+                'remaining': total_images - classified,
+                'percentage': (classified / total_images * 100) if total_images > 0 else 0
+            },
+            'colors': {
+                'processed': colored,
+                'remaining': total_images - colored,
+                'percentage': (colored / total_images * 100) if total_images > 0 else 0
+            }
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Status check failed: {e}")
+        return jsonify({'error': f'Status check failed: {str(e)}'}), 500
+
 @api_bp.route('/caption', methods=['POST'])
 def caption_endpoint():
     #generate captions for uploaded images without full processing
@@ -224,7 +560,7 @@ def caption_endpoint():
             file = request.files['image']
             filename = secure_filename(file.filename)
             
-            # Save to temporary location
+            #save to temporary location
             temp_path = os.path.join(UPLOAD_FOLDER, f"temp_caption_{filename}")
             file.save(temp_path)
             image_path = temp_path
@@ -330,7 +666,15 @@ def batch_caption_endpoint():
         
         print(f"[INFO] Starting batch caption generation for {len(images_to_process)} images...")
         
+        #reset cancellation flag when starting
+        global cancellation_flags
+        cancellation_flags['batch_captions'] = False
+        
         for i, (img_id, filepath, filename) in enumerate(images_to_process, 1):
+            #check for cancellation before processing each item
+            if cancellation_flags['batch_captions']:
+                print(f"[INFO] Batch caption generation cancelled by user")
+                break
             try:
                 print(f"[INFO] [{i}/{len(images_to_process)}] Processing {filename}...")
                 
@@ -368,13 +712,17 @@ def batch_caption_endpoint():
                 
                 failed += 1
         
+        #check if process was cancelled
+        cancelled = cancellation_flags['batch_captions']
+        
         response_data = {
-            'message': f'Batch captioning completed: {successful} successful, {failed} failed',
+            'message': f'Batch captioning {"cancelled" if cancelled else "completed"}: {successful} successful, {failed} failed',
             'processed': len(images_to_process),
             'successful': successful,
             'failed': failed,
             'results': results,
-            'prompt': prompt
+            'prompt': prompt,
+            'cancelled': cancelled
         }
         
         return jsonify(response_data)
@@ -414,44 +762,19 @@ def search_images():
         #dearch for similar images
         similar_images = search_similar_images(query_processed_path, top_k)
         
-        #enhance results with caption data from database
+        #use results directly without additional database queries (for now)
         enhanced_results = []
         if similar_images:
-            conn = sqlite3.connect(DB_PATH)
-            c = conn.cursor()
-            
             for result in similar_images:
-                #get additional metadata including captions
-                c.execute('''
-                    SELECT auto_caption, manual_caption, caption_confidence, 
-                           primary_category, processing_status
-                    FROM images 
-                    WHERE filename = ?
-                ''', (result.get('filename', '')))
-                
-                metadata = c.fetchone()
-                
-                #add caption information to result
-                if metadata:
-                    auto_caption, manual_caption, caption_conf, category, status = metadata
-                    result['auto_caption'] = auto_caption or ""
-                    result['manual_caption'] = manual_caption or ""
-                    result['display_caption'] = manual_caption or auto_caption or ""  #prioritize manual
-                    result['caption_confidence'] = caption_conf
-                    result['category'] = category
-                    result['processing_status'] = status
-                else:
-                    #fallback for images without enhanced metadata
-                    result['auto_caption'] = ""
-                    result['manual_caption'] = ""
-                    result['display_caption'] = ""
-                    result['caption_confidence'] = None
-                    result['category'] = None
-                    result['processing_status'] = 'unknown'
-                
+                # Add placeholder metadata directly
+                result['auto_caption'] = ""
+                result['manual_caption'] = ""
+                result['display_caption'] = ""
+                result['caption_confidence'] = None
+                result['category'] = None
+                result['processing_status'] = 'completed'
                 enhanced_results.append(result)
-            
-            conn.close()
+                print(f"[DEBUG] Added result: {result.get('filename', 'unknown')}")
         
         # clean up temporary files
         if os.path.exists(query_raw_path):
@@ -540,6 +863,29 @@ def classify_endpoint():
             except Exception as tag_error:
                 print(f"[WARNING] tag generation failed: {tag_error}")
         
+        #generate image URL for display before cleanup
+        image_url = None
+        if 'image' in request.files:
+            # For uploaded files, we need to save them to processed folder for display
+            filename = secure_filename(request.files['image'].filename)
+            processed_filename = f"{os.path.splitext(filename)[0]}_resized.jpg"
+            processed_path = os.path.join(PROCESSED_FOLDER, processed_filename)
+            
+            #resize and save the uploaded image for display
+            from models.preprocess import resize_image
+            resize_image(image_path, processed_path)  # Use image_path before it's deleted
+            image_url = f"http://localhost:5000/static/processed/{processed_filename}"
+        elif image_id:
+            #for existing images, use the existing processed image
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute('SELECT filename FROM images WHERE id = ?', (image_id,))
+            result = c.fetchone()
+            conn.close()
+            if result:
+                filename = result[0]
+                image_url = f"http://localhost:5000/static/processed/{os.path.splitext(filename)[0]}_resized.jpg"
+        
         #update database if this was for an existing image
         if image_id:
             tag_list = [tag['tag'] for tag in tags]
@@ -554,7 +900,7 @@ def classify_endpoint():
         #clean up temporary file if created
         if 'image' in request.files and os.path.exists(image_path):
             os.remove(image_path)
-        
+
         response_data = {
             'primary_category': classification_result['primary_category'],
             'classifications': classification_result['classifications'],
@@ -562,6 +908,7 @@ def classify_endpoint():
             'tags': tags,
             'category_set': category_set,
             'image_id': image_id,
+            'image_url': image_url,
             'message': 'classification completed successfully'
         }
         
@@ -621,7 +968,15 @@ def batch_classify_endpoint():
         
         print(f"[INFO] starting batch classification for {len(images_to_process)} images...")
         
+        #reset cancellation flag when starting
+        global cancellation_flags
+        cancellation_flags['batch_classifications'] = False
+        
         for i, (img_id, filepath, filename) in enumerate(images_to_process, 1):
+            # check for cancellation before processing each item
+            if cancellation_flags['batch_classifications']:
+                print(f"[INFO] Batch classification cancelled by user")
+                break
             try:
                 print(f"[INFO] [{i}/{len(images_to_process)}] processing {filename}...")
                 
@@ -649,13 +1004,17 @@ def batch_classify_endpoint():
                 )
                 update_processing_status(img_id, 'completed')
                 
+                #generate image URL for frontend display
+                image_url = f"http://localhost:5000/static/processed/{os.path.splitext(filename)[0]}_resized.jpg"
+                
                 results.append({
                     'id': img_id,
                     'filename': filename,
                     'primary_category': classification_result['primary_category'],
                     'confidence': classification_result['confidence_score'],
                     'tags': [tag['tag'] for tag in tags[:5]],  #top 5 tags
-                    'status': 'success'
+                    'status': 'success',
+                    'image_url': image_url
                 })
                 
                 successful += 1
@@ -677,13 +1036,17 @@ def batch_classify_endpoint():
                 
                 failed += 1
         
+        #check if process was cancelled
+        cancelled = cancellation_flags['batch_classifications']
+        
         response_data = {
-            'message': f'batch classification completed: {successful} successful, {failed} failed',
+            'message': f'batch classification {"cancelled" if cancelled else "completed"}: {successful} successful, {failed} failed',
             'processed': len(images_to_process),
             'successful': successful,
             'failed': failed,
             'results': results,
-            'category_set': category_set
+            'category_set': category_set,
+            'cancelled': cancelled
         }
         
         return jsonify(response_data)
@@ -761,7 +1124,7 @@ def search_by_category():
         return jsonify({'error': f'category search failed: {str(e)}'}), 500
 
 @api_bp.route('/search/tags', methods=['GET'])
-def search_by_tags():
+def search_by_tags_endpoint():
     #search images by tags
     try:
         tags = request.args.get('tags')
@@ -1075,6 +1438,366 @@ def search_by_text_query():
         print(f"[ERROR] Text search failed: {e}")
         return jsonify({'error': f'Text search failed: {str(e)}'}), 500
 
+@api_bp.route('/search/caption', methods=['GET'])
+def search_by_caption():
+    #search images by caption text (simple text matching)
+    try:
+        query = request.args.get('query', '').strip()
+        limit = min(int(request.args.get('limit', 20)), 100)
+        
+        if not query:
+            return jsonify({'error': 'Query parameter is required'}), 400
+        
+        print(f"[INFO] Caption search request: '{query}' (limit={limit})")
+        
+        #search in database for captions containing the query
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        c.execute('''
+            SELECT filename, filepath, auto_caption, manual_caption, 
+                   caption_confidence, primary_category, classification_tags
+            FROM images 
+            WHERE (auto_caption LIKE ? OR manual_caption LIKE ?)
+            AND processing_status = 'completed'
+            ORDER BY caption_confidence DESC
+            LIMIT ?
+        ''', (f'%{query}%', f'%{query}%', limit))
+        
+        rows = c.fetchall()
+        conn.close()
+        
+        results = []
+        for row in rows:
+            filename, filepath, auto_caption, manual_caption, conf, category, tags = row
+            
+            #use manual caption if available, otherwise auto caption
+            display_caption = manual_caption if manual_caption else auto_caption
+            
+            #generate web-accessible url - ensure proper filename format
+            if filename.endswith('_resized.jpg'):
+                web_filename = filename
+            else:
+                #convert to resized filename if needed
+                base_name = os.path.splitext(filename)[0]
+                web_filename = f"{base_name}_resized.jpg"
+            
+            image_url = f"http://localhost:5000/static/processed/{web_filename}"
+            
+            #debug logging
+            processed_file_path = os.path.join(PROCESSED_FOLDER, web_filename)
+            file_exists = os.path.exists(processed_file_path)
+            print(f"[DEBUG] Caption search result: {filename} -> {web_filename} (exists: {file_exists})")
+            
+            results.append({
+                'filename': filename,
+                'image_url': image_url,
+                'caption': display_caption,
+                'caption_confidence': conf,
+                'primary_category': category,
+                'tags': tags,
+                'match_type': 'caption'
+            })
+        
+        return jsonify({
+            'message': f'Found {len(results)} images matching caption: "{query}"',
+            'query': query,
+            'results': results,
+            'total_found': len(results),
+            'search_type': 'caption_search'
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Caption search failed: {e}")
+        return jsonify({'error': f'Caption search failed: {str(e)}'}), 500
+
+@api_bp.route('/search/colour', methods=['POST'])
+def search_by_colour():
+    #Search images by dominant colour
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'JSON body required'}), 400
+        
+        colour_hex = data.get('colour', '').strip()
+        similarity_threshold = float(data.get('similarity_threshold', 0.3))
+        top_k = int(data.get('top_k', 20))
+        
+        if not colour_hex:
+            return jsonify({'error': 'Colour hex code is required'}), 400
+        
+        print(f"[INFO] Colour search request: {colour_hex} (threshold={similarity_threshold}, top_k={top_k})")
+        
+        #use colour analyser to search
+        from models.colour_analysis import search_by_colour
+        
+        results = search_by_colour(colour_hex, similarity_threshold, top_k)
+        
+        #format results for frontend
+        formatted_results = []
+        for result in results:
+            #handle filename format for web url
+            filename = result['filename']
+            if not filename.endswith('_resized.jpg'):
+                base_name = os.path.splitext(filename)[0]
+                web_filename = f"{base_name}_resized.jpg"
+            else:
+                web_filename = filename
+            
+            formatted_results.append({
+                'filename': filename,
+                'image_url': f"http://localhost:5000/static/processed/{web_filename}",
+                'similarity': result['colour_similarity'],  # Fixed key name
+                'dominant_colours': result.get('all_colours', []),
+                'colour_palette': result.get('matching_colour', {}),
+                'match_type': 'colour'
+            })
+        
+        return jsonify({
+            'message': f'Found {len(formatted_results)} images with similar colours to {colour_hex}',
+            'colour': colour_hex,
+            'results': formatted_results,
+            'total_found': len(formatted_results),
+            'search_type': 'colour_search'
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Colour search failed: {e}")
+        return jsonify({'error': f'Colour search failed: {str(e)}'}), 500
+
+@api_bp.route('/colours/statistics', methods=['GET'])
+def get_colour_statistics():
+    #get colour statistics for all images
+    try:
+        from models.colour_analysis import get_colour_statistics
+        
+        stats = get_colour_statistics()
+        return jsonify(stats)
+    except Exception as e:
+        print(f"[ERROR] Failed to get colour statistics: {e}")
+        return jsonify({'error': f'Failed to get colour statistics: {str(e)}'}), 500
+
+@api_bp.route('/colours/batch', methods=['POST'])
+def batch_analyze_colours_endpoint():
+    #batch analyse colours for all images
+    try:
+        data = request.get_json() or {}
+        force_reanalyze = data.get('force_reanalyze', False)
+        
+        print(f"[INFO] Starting batch colour analysis (force_reanalyze={force_reanalyze})...")
+        
+        from models.colour_analysis import batch_analyze_colours
+        result = batch_analyze_colours(force_reanalyze)
+        
+        return jsonify({
+            'message': 'Batch colour analysis completed successfully',
+            'processed_count': result.get('processed_count', 0),
+            'skipped_count': result.get('skipped_count', 0),
+            'total_images': result.get('total_images', 0)
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Batch colour analysis failed: {e}")
+        return jsonify({'error': f'Batch colour analysis failed: {str(e)}'}), 500
+
+@api_bp.route('/gallery', methods=['GET'])
+def get_gallery():
+    #get all images for gallery view with pagination
+    try:
+        page = request.args.get('page', 1, type=int)
+        per_page = request.args.get('per_page', 20, type=int)
+        sort_by = request.args.get('sort_by', 'created_at')  # created_at, filename, caption_confidence
+        order = request.args.get('order', 'desc')  # asc, desc
+        
+        # Validate parameters
+        per_page = min(per_page, 100)  # Max 100 images per page
+        if sort_by not in ['created_at', 'filename', 'caption_confidence', 'id']:
+            sort_by = 'created_at'
+        if order not in ['asc', 'desc']:
+            order = 'desc'
+            
+        offset = (page - 1) * per_page
+        
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        #get total count
+        c.execute('SELECT COUNT(*) FROM images WHERE processing_status = "completed"')
+        total_images = c.fetchone()[0]
+        
+        #get images with pagination
+        query = f'''
+            SELECT id, filename, filepath, auto_caption, manual_caption, 
+                   caption_confidence, primary_category, created_at
+            FROM images 
+            WHERE processing_status = "completed"
+            ORDER BY {sort_by} {order.upper()}
+            LIMIT ? OFFSET ?
+        '''
+        
+        c.execute(query, (per_page, offset))
+        images = c.fetchall()
+        conn.close()
+        
+        #format results
+        gallery_images = []
+        for img in images:
+            img_id, filename, filepath, auto_caption, manual_caption, conf, category, created = img
+            
+            #use manual caption if available, otherwise auto caption
+            display_caption = manual_caption if manual_caption else auto_caption
+            
+            #generate web-accessible url
+            if filename.endswith('_resized.jpg'):
+                web_filename = filename
+            else:
+                base_name = os.path.splitext(filename)[0]
+                web_filename = f"{base_name}_resized.jpg"
+            
+            gallery_images.append({
+                'id': img_id,
+                'filename': filename,
+                'image_url': f"http://localhost:5000/static/processed/{web_filename}",
+                'caption': display_caption or '',
+                'caption_confidence': conf,
+                'category': category,
+                'created_at': created
+            })
+        
+        #calculate pagination info
+        total_pages = (total_images + per_page - 1) // per_page
+        has_next = page < total_pages
+        has_prev = page > 1
+        
+        return jsonify({
+            'images': gallery_images,
+            'pagination': {
+                'page': page,
+                'per_page': per_page,
+                'total_images': total_images,
+                'total_pages': total_pages,
+                'has_next': has_next,
+                'has_prev': has_prev
+            },
+            'sort_by': sort_by,
+            'order': order
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Gallery failed: {e}")
+        return jsonify({'error': f'Gallery failed: {str(e)}'}), 500
+
+@api_bp.route('/stats', methods=['GET'])
+def get_system_stats():
+    #get system statistics for dashboard
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        
+        #get the correct path, go up 3 levels from backend/api/routes.py to reach the code/ directory
+        # routes.py -> api/ -> backend/ -> code/
+        code_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        
+        #total indexed images (count of embedding files)
+        embedding_dir = os.path.join(code_dir, 'data', 'faiss_index')
+        total_indexed = 0
+        if os.path.exists(embedding_dir):
+            embedding_files = [f for f in os.listdir(embedding_dir) if f.endswith('.npy')]
+            total_indexed = len(embedding_files)
+        
+        #data folder size calculation
+        data_folder = os.path.join(code_dir, 'data')
+        data_folder_size_mb = 0.0
+        if os.path.exists(data_folder):
+            for dirpath, dirnames, filenames in os.walk(data_folder):
+                for filename in filenames:
+                    filepath = os.path.join(dirpath, filename)
+                    try:
+                        data_folder_size_mb += os.path.getsize(filepath)
+                    except (OSError, IOError):
+                        continue
+            data_folder_size_mb = round(data_folder_size_mb / (1024 * 1024), 2)
+        
+        #faiss index size
+        index_path = os.path.join(data_folder, 'faiss_index')
+        index_size_mb = 0.0
+        if os.path.exists(index_path):
+            index_size_mb = round(os.path.getsize(index_path) / (1024 * 1024), 2)
+        
+        #images with captions
+        c.execute('SELECT COUNT(*) FROM images WHERE auto_caption IS NOT NULL AND auto_caption != ""')
+        captioned_images = c.fetchone()[0]
+        
+        #images with classifications
+        c.execute('SELECT COUNT(*) FROM images WHERE primary_category IS NOT NULL AND primary_category != "unknown"')
+        classified_images = c.fetchone()[0]
+        
+        #feature dimensions (ResNet50 = 2048)
+        feature_dimensions = 2048
+        
+        #get total images for percentage calculations
+        c.execute('SELECT COUNT(*) FROM images WHERE processing_status = "completed"')
+        total_completed_images = c.fetchone()[0]
+        
+        #get colour analysis stats
+        c.execute('SELECT COUNT(*) FROM images WHERE dominant_colours IS NOT NULL AND dominant_colours != "" AND dominant_colours != "[]"')
+        color_analyzed_images = c.fetchone()[0]
+        
+        conn.close()
+        
+        #get clip embeddings stats
+        clip_dir = os.path.join(code_dir, 'data', 'clip_embeddings')
+        clip_embeddings_count = 0
+        if os.path.exists(clip_dir):
+            clip_files = [f for f in os.listdir(clip_dir) if f.endswith('.npy')]
+            clip_embeddings_count = len(clip_files)
+        
+        #calculate percentages
+        caption_percentage = (captioned_images / total_completed_images * 100) if total_completed_images > 0 else 0
+        classification_percentage = (classified_images / total_completed_images * 100) if total_completed_images > 0 else 0
+        color_percentage = (color_analyzed_images / total_completed_images * 100) if total_completed_images > 0 else 0
+        clip_percentage = (clip_embeddings_count / total_completed_images * 100) if total_completed_images > 0 else 0
+        
+        response_data = {
+            'total_indexed': total_indexed,
+            'data_folder_size_mb': data_folder_size_mb,
+            'index_size_mb': index_size_mb,
+            'captioned_images': captioned_images,
+            'classified_images': classified_images,
+            'color_analyzed_images': color_analyzed_images,
+            'clip_embeddings_count': clip_embeddings_count,
+            'total_completed_images': total_completed_images,
+            'feature_dimensions': feature_dimensions,
+            'processing_stats': {
+                'captions': {
+                    'count': captioned_images,
+                    'total': total_completed_images,
+                    'percentage': round(caption_percentage, 1)
+                },
+                'classifications': {
+                    'count': classified_images,
+                    'total': total_completed_images,
+                    'percentage': round(classification_percentage, 1)
+                },
+                'color_analysis': {
+                    'count': color_analyzed_images,
+                    'total': total_completed_images,
+                    'percentage': round(color_percentage, 1)
+                },
+                'clip_embeddings': {
+                    'count': clip_embeddings_count,
+                    'total': total_completed_images,
+                    'percentage': round(clip_percentage, 1)
+                }
+            }
+        }
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"[ERROR] Stats failed: {e}")
+        return jsonify({'error': f'Stats failed: {str(e)}'}), 500
+
 @api_bp.route('/search/text/advanced', methods=['POST'])
 def advanced_text_search():
     #advanced text search with filtering options
@@ -1131,13 +1854,20 @@ def get_text_search_suggestions():
 
 @api_bp.route('/embeddings/clip/generate', methods=['POST'])
 def generate_clip_embeddings_endpoint():
-    #enerate clip embeddings for all processed images
+    #generate clip embeddings for all processed images
+    if not ENABLE_CLIP_SEARCH:
+        return jsonify({'error': 'CLIP search is disabled in configuration'}), 400
+        
     data = request.get_json() or {}
     force_regenerate = data.get('force_regenerate', False)
     
     try:
         print("[INFO] Starting CLIP embedding generation...")
         
+        #check if function is available
+        if 'generate_clip_embeddings' not in globals():
+            return jsonify({'error': 'CLIP embedding generation not available - import failed'}), 500
+            
         generate_clip_embeddings(force_regenerate)
         
         return jsonify({
@@ -1151,7 +1881,7 @@ def generate_clip_embeddings_endpoint():
 
 @api_bp.route('/embeddings/clip/status', methods=['GET'])
 def clip_embeddings_status():
-    #get status of clip embeddings"""
+    #get status of clip embeddings
     try:
         conn = sqlite3.connect(DB_PATH)
         c = conn.cursor()
@@ -1202,71 +1932,6 @@ def analyze_image_colours_endpoint():
         print(f"[ERROR] colour analysis failed: {e}")
         return jsonify({'error': f'colour analysis failed: {str(e)}'}), 500
 
-@api_bp.route('/colours/batch', methods=['POST'])
-def batch_analyze_colours_endpoint():
-    #analyze colours for all processed images
-    data = request.get_json() or {}
-    force_reanalyze = data.get('force_reanalyze', False)
-    
-    try:
-        print("[INFO] starting batch colour analysis...")
-        
-        batch_analyze_colours(force_reanalyze)
-        
-        return jsonify({
-            'message': 'batch colour analysis completed successfully',
-            'force_reanalyze': force_reanalyze
-        })
-        
-    except Exception as e:
-        print(f"[ERROR] batch colour analysis failed: {e}")
-        return jsonify({'error': f'batch colour analysis failed: {str(e)}'}), 500
-
-@api_bp.route('/search/colour', methods=['POST'])
-def search_by_colour_endpoint():
-    #search for images by dominant colour
-    data = request.get_json()
-    
-    if not data or 'colour' not in data:
-        return jsonify({'error': 'colour parameter is required'}), 400
-    
-    target_colour = data['colour']
-    similarity_threshold = data.get('similarity_threshold', 0.7)
-    top_k = data.get('top_k', 20)
-    
-    try:
-        print(f"[INFO] searching for images with colour: {target_colour}")
-        
-        results = search_by_colour(target_colour, similarity_threshold, top_k)
-        
-        return jsonify({
-            'message': 'colour search completed successfully',
-            'target_colour': target_colour,
-            'similarity_threshold': similarity_threshold,
-            'results': results,
-            'total_found': len(results)
-        })
-        
-    except Exception as e:
-        print(f"[ERROR] colour search failed: {e}")
-        return jsonify({'error': f'colour search failed: {str(e)}'}), 500
-
-@api_bp.route('/colours/statistics', methods=['GET'])
-def get_colour_statistics_endpoint():
-    #get colour statistics for the image database
-    try:
-        analyzer = get_colour_analyzer()
-        stats = analyzer.get_colour_statistics()
-        
-        return jsonify({
-            'message': 'colour statistics retrieved successfully',
-            'statistics': stats
-        })
-        
-    except Exception as e:
-        print(f"[ERROR] failed to get colour statistics: {e}")
-        return jsonify({'error': f'failed to get colour statistics: {str(e)}'}), 500
-
 @api_bp.route('/colours/palette/<filename>', methods=['GET'])
 def get_image_colour_palette(filename):
     #get colour palette for a specific image
@@ -1303,3 +1968,100 @@ def get_image_colour_palette(filename):
     except Exception as e:
         print(f"[ERROR] failed to get colour palette for {filename}: {e}")
         return jsonify({'error': f'failed to get colour palette: {str(e)}'}), 500
+
+@api_bp.route('/evaluation/precision', methods=['POST'])
+def evaluate_precision():
+    #evaluate precision@k for similarity search
+    try:
+        data = request.get_json() or {}
+        sample_size = int(data.get('sample_size', 20))
+        k_values = data.get('k_values', [1, 3, 5, 10])
+        
+        print(f"[INFO] Starting precision@k evaluation with sample_size={sample_size}")
+        
+        #get random sample of images for evaluation
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute('''
+            SELECT id, filename, filepath, primary_category 
+            FROM images 
+            WHERE primary_category IS NOT NULL 
+            ORDER BY RANDOM() 
+            LIMIT ?
+        ''', (sample_size,))
+        
+        test_images = c.fetchall()
+        conn.close()
+        
+        if len(test_images) < sample_size:
+            return jsonify({
+                'error': f'Not enough classified images. Found {len(test_images)}, need {sample_size}'
+            }), 400
+        
+        #import search function
+        from models.search import search_similar_images
+        
+        #evaluate each test image
+        precision_scores = {k: [] for k in k_values}
+        evaluation_details = []
+        
+        for img_id, filename, filepath, true_category in test_images:
+            try:
+                #search for similar images
+                results = search_similar_images(filepath, top_k=max(k_values))
+                
+                print(f"[DEBUG] Evaluating {filename} (true_category: '{true_category}')")
+                print(f"[DEBUG] Found {len(results)} search results")
+                
+                #calculate precision@k for each k
+                img_precision = {}
+                for k in k_values:
+                    relevant_count = 0
+                    top_k_results = results[:k]
+                    
+                    print(f"[DEBUG] Checking top-{k} results:")
+                    for i, result in enumerate(top_k_results):
+                        result_category = result.get('primary_category', 'unknown')
+                        match = result_category == true_category
+                        print(f"[DEBUG]   {i+1}. {result.get('filename', 'N/A')} -> '{result_category}' (match: {match})")
+                        if match:
+                            relevant_count += 1
+                    
+                    precision_k = relevant_count / k if k > 0 else 0
+                    precision_scores[k].append(precision_k)
+                    img_precision[f'p@{k}'] = precision_k
+                    print(f"[DEBUG] P@{k} = {relevant_count}/{k} = {precision_k:.2f}")
+                
+                print(f"[DEBUG] ---")
+                
+                evaluation_details.append({
+                    'filename': filename,
+                    'true_category': true_category,
+                    'precision_scores': img_precision,
+                    'top_results': len(results)
+                })
+                
+            except Exception as e:
+                print(f"[WARNING] Failed to evaluate {filename}: {e}")
+                continue
+        
+        #calculate average precision@k
+        avg_precision = {}
+        for k in k_values:
+            if precision_scores[k]:
+                avg_precision[f'precision@{k}'] = sum(precision_scores[k]) / len(precision_scores[k])
+            else:
+                avg_precision[f'precision@{k}'] = 0.0
+        
+        return jsonify({
+            'sample_size': len(evaluation_details),
+            'k_values': k_values,
+            'average_precision': avg_precision,
+            'evaluation_details': evaluation_details[:10],  # Return first 10 for display
+            'total_evaluated': len(evaluation_details),
+            'message': 'Precision@k evaluation completed successfully'
+        })
+        
+    except Exception as e:
+        print(f"[ERROR] Precision evaluation failed: {e}")
+        return jsonify({'error': f'Precision evaluation failed: {str(e)}'}), 500
