@@ -1,43 +1,204 @@
-[comment]: # (You may find the following markdown cheat sheet useful: https://www.markdownguide.org/cheat-sheet/. You may also consider using an online Markdown editor such as StackEdit or makeareadme.) 
+# Project Title: Reverse Image Search System
 
-## Project title: Reverse Image Search
+**Student:** Manraj Sandhu  
+**Email:** mss49@student.le.ac.uk
 
-### Student name: Manraj Sandhu
+## Project Description
 
-### Student email: mss49@student.le.ac.uk
+A comprehensive reverse image search engine built as a web application, featuring multiple AI-powered search modalities including visual similarity, text-to-image search, automatic captioning, image classification, and explainable AI visualizations. The system integrates multiple deep learning models (ResNet50, CLIP, BLIP, Grad-CAM) within a user-friendly web interface.
 
-### Project description: 
-This project involves designing and developing a reverse image search engine as a web-based application. The system will allow users to upload an image and receive a textual description and/or a ranked list of visually similar images. The solution will leverage core concepts in computer vision and deep learning, with an emphasis on pre-trained convolutional neural networks for feature extraction, apply similarity search algorithms to retrieve related images from a dataset, and use modern web development practices. The system will be implemented with a clear focus on usability, performance, and scalability. This project integrates machine learning, computer vision, UX design, and full-stack development.
+## Quick Start Guide
 
-### List of requirements (objectives): 
+### Prerequisites
+- Python 3.8 or higher
+- Git
 
-[comment]: # (You can add as many additional bullet points as necessary by adding an additional hyphon symbol '-' at the end of each list) 
+### Installation and Setup
 
-Essential:
-- Implement a web application with image upload functionality.
-- Implement a backend pipeline for image preprocessing and feature extraction. Automate steps like resizing (changing dimensions), normalization (scaling pixel values), and feeding images into a model to extract distinguishing features.
-- Use a pre-trained Convolutional Neural Network (CNN; type of AI model designed to recognize patterns in images) model to extract features from uploaded images. 
-- Use of image embeddings to represent visual data in a lower-dimensional vector space (converting them into simplified numeric representations). This transforms images into compact feature vectors where similar content is geometrically close in the embedding space.
-- Search for and return similar images using vector similarity, where two image summaries (vectors) are compared.
-- Image classification or captioning to provide semantic descriptions e.g. "cat", "dog", or a short sentence description.
+1. **Clone the repository:**
+   ```bash
+   git clone <repository-url>
+   cd mss49
+   ```
 
-Desirable:
-- Integrate an Approximate Nearest Neighbour (ANN) library for scalable image search. Specialized libraries like FAISS (Facebook AI Similarity Search) can perform fast approximate nearest-neighbor searches over large datasets to quickly find the most similar items in huge datasets without checking every single one.
-- Implement top-k nearest neighbor search (returning the k most similar results) to return the most visually similar images quickly and efficiently.
-- Enable filtering of results by predicted attributes or labels (object categories) such as color, type, or object class.
-- Benchmark the system's accuracy and responsiveness using established metrics like precision@k (checks if the top k results are good matches) to evaluate relevance and performance.
-- User testing and iterative UI improvements through informal and structured testing.
+2. **Create and activate virtual environment:**
+   ```bash
+   # Create virtual environment
+   python -m venv venv
+   
+   # Activate virtual environment
+   # On Windows:
+   venv\Scripts\activate
+   # On macOS/Linux:
+   source venv/bin/activate
+   ```
 
-Optional:
-- Support for cloud-based deployment using services like Amazon Web Services
-- Integration of OpenAI's CLIP model (advanced model that understands both images and text) to align text and image embeddings for similarity and zero-shot learning (where the model is trained to recognise things without having seen an example of it beforehand).
-- Grad-CAM (heatmap) visualizations to explain feature-based retrieval by showing which areas of the image influenced the model decision.
-- Mobile compatibility and performance optimization.
-- Automatic dataset expansion via web scraping or user-uploaded image augmentation.
+3. **Install dependencies:**
+   ```bash
+   cd code
+   pip install -r requirements.txt
+   ```
 
-## Information about this repository
-This is the repository that you are going to use **individually** for developing your project. Please use the resources provided in the module to learn about **plagiarism** and how plagiarism awareness can foster your learning.
+### Running the System
 
-Regarding the use of this repository, once a feature (or part of it) is developed and **working** or parts of your system are integrated and **working**, define a commit and push it to the remote repository. You may find yourself making a commit after a productive hour of work (or even after 20 minutes!), for example. Choose commit message wisely and be concise.
+The system requires two terminals to run both backend and frontend servers:
 
-Please choose the structure of the contents of this repository that suits the needs of your project but do indicate in this file where the main software artefacts are located.
+#### Terminal 1 - Backend Server
+```bash
+# Navigate to code directory (if not already there)
+cd code
+
+# Activate virtual environment (if not already activated)
+# Windows: venv\Scripts\activate
+# macOS/Linux: source venv/bin/activate
+
+# Start the backend server
+cd backend
+python app.py
+```
+
+The backend will start on `http://localhost:5000`
+
+#### Terminal 2 - Frontend Server
+```bash
+# Navigate to frontend directory
+cd code/frontend/public
+
+# Start a simple HTTP server
+# Python 3:
+python -m http.server 8080
+
+# Alternative using Node.js (if installed):
+# npx serve -s . -l 8080
+```
+
+The frontend will be available at `http://localhost:8080`
+
+### First-Time System Setup
+
+1. **Open your browser** and navigate to `http://localhost:8080`
+
+2. **Upload some images** using the Upload section to build your initial dataset
+
+3. **Generate AI features** (optional but recommended):
+   - Go to the Captions section and click "Generate Captions for All Images"
+   - Go to the Classify section and click "Generate Classifications for All Images"
+   - For text search: Click "Generate CLIP Embeddings" in the search section
+
+4. **Start searching** Try different search modes:
+   - Visual similarity: Upload an image to find similar ones
+   - Text search: Type descriptions like "a photo of a sunset"
+   - Category/tag filtering: Browse by automatically detected categories
+   - Color search: Find images by dominant colors
+
+### System Features
+
+- **Visual Similarity Search**: Upload an image to find visually similar content
+- **Text-to-Image Search**: Search using natural language descriptions
+- **Automatic Captioning**: AI-generated descriptions using BLIP
+- **Image Classification**: Category and tag detection using CLIP
+- **Color Analysis**: Search by dominant colors using K-means clustering
+- **Explainable AI**: Grad-CAM visualizations showing AI decision-making
+- **Gallery View**: Browse all uploaded images with pagination
+- **Analytics**: System performance metrics and search statistics
+- **Batch Processing**: Efficient handling of large image collections
+
+### Troubleshooting
+
+**Backend won't start:**
+- Ensure virtual environment is activated
+- Check that all dependencies are installed: `pip install -r requirements.txt`
+- Verify Python version: `python --version` (should be 3.8+)
+
+**Frontend shows connection errors:**
+- Ensure backend is running on `http://localhost:5000`
+- Check browser console for specific error messages
+- Verify no firewall blocking local connections
+
+**AI features not working:**
+- GPU memory issues: Reduce batch sizes or use CPU-only mode
+- Missing models: Models download automatically on first use
+- Check console output for specific error messages
+
+**Performance issues:**
+- Use GPU if available for faster AI processing
+- Process images in smaller batches
+- Consider reducing image sizes for faster uploads
+
+### Advanced Configuration
+
+**Enable/Disable AI Features:**
+Edit `backend/models/ai_config.py` to control which AI models are loaded:
+```python
+ENABLE_CAPTIONING = True    # BLIP image captioning
+ENABLE_CLASSIFICATION = True # CLIP classification
+ENABLE_TEXT_SEARCH = True   # CLIP text-to-image search
+ENABLE_GRADCAM = True       # Grad-CAM explanations
+```
+
+**GPU/CPU Configuration:**
+The system automatically detects available hardware and uses GPU when available, falling back to CPU processing when necessary.
+
+### System Architecture
+
+```
+mss49/
+├── code/
+│   ├── backend/           # Flask API server
+│   │   ├── api/          # REST API endpoints
+│   │   ├── models/       # AI model implementations
+│   │   └── app.py        # Main backend application
+│   ├── frontend/         # Web interface
+│   │   └── public/       # HTML, CSS, JavaScript
+│   ├── data/            # Database and processed images
+│   ├── testing/         # Test scripts and benchmarks
+│   └── requirements.txt # Python dependencies
+└── docs/               # Project documentation
+```
+
+## Project Requirements Status
+
+### Essential Requirements COMPLETED
+- Web application with image upload functionality
+- Backend pipeline for image preprocessing and feature extraction
+- Pre-trained CNN (ResNet50) for feature extraction from uploaded images
+- Image embeddings for vector space representation
+- Vector similarity search for finding similar images
+- Image classification and captioning (CLIP + BLIP)
+
+### Desirable Requirements COMPLETED
+- FAISS integration for scalable similarity search
+- Top-k nearest neighbor search implementation
+- Result filtering by categories, tags, and colors
+- Precision@K evaluation and benchmarking
+- User interface testing and iterative improvements
+
+### Optional Requirements 
+- CLIP model integration for text-to-image search
+- Grad-CAM visualizations for explainable AI
+- Mobile-compatible responsive design
+- Performance optimization and batch processing
+- Cloud deployment (architecture supports it, not implemented)
+- Automatic dataset expansion (manual upload implemented)
+
+### Additional Features Implemented
+- **Color-based search** using K-means clustering
+- **Gallery view** with pagination and sorting
+- **Analytics dashboard** with system metrics
+- **Batch processing** with cancellation support
+- **Database synchronisation** and error recovery
+- **Cross-platform compatibility** (Windows, macOS, Linux)
+- **Comprehensive testing suite** (integration, performance, precision evaluation)
+
+## Development Notes
+
+
+**Key Software Artifacts:**
+- **Backend API**: `code/backend/` - Flask-based REST API with AI model integration
+- **Frontend Interface**: `code/frontend/public/` - Responsive web application
+- **AI Models**: `code/backend/models/` - ResNet50, CLIP, BLIP, Grad-CAM implementations
+- **Database**: `code/data/` - SQLite database with metadata and embeddings
+- **Testing Suite**: `code/testing/` - Integration, performance, and evaluation tests
+- **Documentation**: `docs/` - Project reports and technical documentation
+
+The system successfully demonstrates the integration of multiple AI models within a user-friendly web application, achieving all project objectives while maintaining high performance and reliability standards.
