@@ -37,10 +37,6 @@ class ImageSearcher:
     
     def search_similar_images(self, query_image_path: str, top_k: int = 5) -> List[dict]:
         #search for similar images given a query image.
-        #query_image_path: Path to the query image
-        #top_k: Number of similar images to return
-        #returns list of dictionaries containing image metadata and similarity scores
-        
         try:
             print(f"[DEBUG] Starting search with query: {query_image_path}")
             
@@ -93,7 +89,7 @@ class ImageSearcher:
             raise
     
     def _get_image_metadata(self, index_id: int) -> dict:
-        """Get image metadata from database by index ID."""
+        #get image metadata from database by index id
         try:
             print(f"[DEBUG] Looking up metadata for index {index_id}")
             
@@ -134,8 +130,8 @@ class ImageSearcher:
             embedding_path = os.path.join(embedding_dir, embedding_filename)
             # Select all metadata including classification data
             c.execute('''
-                SELECT id, filename, filepath, embedding_path, auto_caption, primary_category, classification_confidence
-                FROM images 
+                SELECT id, filename, filepath, embedding_path, auto_caption, primary_category, 
+                classification_confidence FROM images 
                 WHERE embedding_path = ?
             ''', (embedding_path,))
             

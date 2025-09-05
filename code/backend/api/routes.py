@@ -734,8 +734,8 @@ def batch_caption_endpoint():
 @api_bp.route('/search', methods=['POST'])
 def search_images():
     #enhanced image similarity search endpoint with caption display.
-    #upload and preprocess query image -> xtract features and search index -> return results with metadata including auto-captions
-  
+    #upload and preprocess query image -> xtract features and search index -> 
+    #return results with metadata including auto-captions
     if 'image' not in request.files:
         return jsonify({'error': 'No file provided'}), 400
     

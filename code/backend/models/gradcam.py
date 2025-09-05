@@ -210,7 +210,6 @@ def get_gradcam():
 
 def generate_gradcam(image_path, save_path=None):
     #convenience function to generate gradcam for a single image
-
     gradcam = get_gradcam()
     return gradcam.generate_cam(image_path, save_path)
 
@@ -218,8 +217,6 @@ def explain_similarity_search(query_image_path, similar_image_paths, output_dir)
     #generate gradcam explanations for similarity search results
 
     gradcam = get_gradcam()
-    
-    #create output directory
     os.makedirs(output_dir, exist_ok=True)
     
     results = {

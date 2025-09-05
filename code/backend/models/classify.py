@@ -73,7 +73,6 @@ class ImageClassifier:
     
     def classify_image(self, image_path, categories=None, top_k=3):
         #classify image into predefined categories using clip
-        
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"image not found: {image_path}")
         
@@ -133,7 +132,6 @@ class ImageClassifier:
     
     def generate_tags(self, image_path, tag_prompts=None, threshold=0.3):
         #generate descriptive tags for an image using custom prompts
-        
         if tag_prompts is None:
             tag_prompts = [
                 'indoor', 'outdoor', 'daytime', 'nighttime', 'sunny', 'cloudy',

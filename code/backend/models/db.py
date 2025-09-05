@@ -4,7 +4,6 @@ from datetime import datetime
 
 #database setup
 def init_db():
-    #relative path - can change to absolute path
     base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
     data_dir = os.path.join(base_dir, "data")

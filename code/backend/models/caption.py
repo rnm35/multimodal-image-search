@@ -10,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 class ImageCaptioner:
     #unconditional captioning (description) and conditional captioning (prompts)
-    
-    
     def __init__(self, model_name="Salesforce/blip-image-captioning-base", device=None):
 
         #initialise
@@ -85,8 +83,7 @@ class ImageCaptioner:
                     **inputs, 
                     max_new_tokens=max_length,
                     num_beams=5,  # beam search for better quality
-                    early_stopping=True,
-                    pad_token_id=self.processor.tokenizer.pad_token_id
+                    early_stopping=True
                 )
             
             #decode and clean generated caption
