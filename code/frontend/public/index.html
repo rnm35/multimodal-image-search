@@ -129,6 +129,9 @@
                     
                     <!-- text search tab -->
                     <div class="tab-content" id="textTab">
+                        <div class="feature-status" id="textSearchStatus">
+                            <!--status will be populated by JavaScript -->
+                        </div>
                         <div class="text-search-area">
                             <div class="text-search-input-group">
                                 <div class="input-with-suggestions">
@@ -178,11 +181,38 @@
                                     <button class="example-query" data-query="food photography">food</button>
                                 </div>
                             </div>
+                            
+                                <!-- caption search section -->
+                            <div class="caption-search-section">
+                                <h4><i class="fas fa-comment-alt"></i> Search by Caption</h4>
+                                <p class="section-description">Search through generated captions (simple text matching)</p>
+                                <div class="caption-search-input-group">
+                                    <input type="text" id="captionSearchInput" class="text-search-input" 
+                                           placeholder="e.g., 'cat', 'sitting', 'black cat'">
+                                    <button id="captionSearchBtn" class="btn btn-secondary">
+                                        <i class="fas fa-comment"></i>
+                                        Search Captions
+                                    </button>
+                                </div>
+                                <div class="caption-search-options">
+                                    <div class="option-group">
+                                        <label for="captionSearchLimit">Results limit:</label>
+                                        <select id="captionSearchLimit" class="select-input">
+                                            <option value="10">10</option>
+                                            <option value="20" selected>20</option>
+                                            <option value="50">50</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     
                     <!-- category search tab -->
                     <div class="tab-content" id="categoryTab">
+                        <div class="feature-status" id="categorySearchStatus">
+                            <!--status will be populated by JavaScript -->
+                        </div>
                         <div class="category-search-area">
                             <h3>Search by Category</h3>
                             <p>Find images that have been automatically classified into specific categories</p>
@@ -249,7 +279,7 @@
                             </button>
                         </div>
                         
-                        <!-- popular tags suggestions -->
+                            <!-- popular tags suggestions -->
                         <div class="tags-suggestions" id="tagsSuggestions">
                             <h4>Popular Tags</h4>
                             <div class="tags-cloud" id="tagsCloud">
@@ -269,6 +299,9 @@
                     
                     <!-- colour search tab -->
                     <div class="tab-content" id="colourTab">
+                        <div class="feature-status" id="colourSearchStatus">
+                            <!-- Status will be populated by JavaScript -->
+                        </div>
                         <div class="colour-search-area">
                             <h3>Search by colour</h3>
                             <p>Find images with specific dominant colours</p>
@@ -277,7 +310,7 @@
                                 <div class="colour-picker-group">
                                     <label for="colourPicker">Choose a colour:</label>
                                     <div class="colour-input-wrapper">
-                                        <input type="colour" id="colourPicker" class="colour-picker" value="#ff0000">
+                                        <input type="color" id="colourPicker" class="colour-picker" value="#ff0000">
                                         <input type="text" id="colourHex" class="colour-hex-input" value="#ff0000" placeholder="#000000">
                                     </div>
                                 </div>
@@ -293,7 +326,7 @@
                                 <div class="option-group">
                                     <label for="colourSimilarityThreshold">colour similarity:</label>
                                     <input type="range" id="colourSimilarityThreshold" class="range-input" 
-                                           min="0.5" max="0.95" step="0.05" value="0.7">
+                                           min="0.1" max="1.0" step="0.05" value="0.7">
                                     <span class="range-value">0.70</span>
                                 </div>
                                 <div class="option-group">
@@ -420,6 +453,31 @@
                 </div>
 
                 <div class="upload-container">
+                    <!-- upload mode selection -->
+                    <div class="upload-mode-selection">
+                        <div class="mode-options">
+                            <label class="mode-option">
+                                <input type="radio" name="uploadMode" value="full" checked>
+                                <div class="mode-card">
+                                    <i class="fas fa-cogs"></i>
+                                    <h4>Full Processing</h4>
+                                    <p>Complete AI processing during upload</p>
+                                    <small>Captions, classification, color analysis</small>
+                                </div>
+                            </label>
+                            <label class="mode-option">
+                                <input type="radio" name="uploadMode" value="simple">
+                                <div class="mode-card recommended">
+                                    <i class="fas fa-bolt"></i>
+                                    <h4>Simple Batch</h4>
+                                    <p>Fast indexing only (recommended for bulk)</p>
+                                    <small>Add AI features later as needed</small>
+                                    <span class="recommended-badge">⚡ FAST</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    
                     <div class="upload-area large" id="uploadArea">
                         <div class="upload-content">
                             <i class="fas fa-cloud-upload-alt upload-icon"></i>
@@ -437,7 +495,79 @@
                         </div>
                         <div class="queue-actions">
                             <button class="btn btn-primary" id="startUpload">Start Upload</button>
+                            <button class="btn btn-warning" id="cancelUpload" style="display: none;">
+                                <i class="fas fa-stop"></i>
+                                Cancel Upload
+                            </button>
                             <button class="btn btn-secondary" id="clearQueue">Clear Queue</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ai processing management -->
+                <div class="ai-processing-section" style="display: none;" id="aiProcessingSection">
+                    <div class="section-header">
+                        <h3>AI Feature Processing</h3>
+                        <p>Generate AI features for images uploaded in Simple Batch mode</p>
+                    </div>
+                    
+                    <div class="processing-status" id="processingStatus">
+                        <!--will be populated by JavaScript -->
+                    </div>
+                    
+                    <div class="processing-controls">
+                        <div class="feature-selection">
+                            <h4>Select Features to Process:</h4>
+                            <div class="feature-checkboxes">
+                                <label>
+                                    <input type="checkbox" id="processCaptions" checked>
+                                    <i class="fas fa-comment-alt"></i>
+                                    Generate Captions
+                                </label>
+                                <label>
+                                    <input type="checkbox" id="processClassifications" checked>
+                                    <i class="fas fa-tags"></i>
+                                    Generate Classifications
+                                </label>
+                                <label>
+                                    <input type="checkbox" id="processColors" checked>
+                                    <i class="fas fa-palette"></i>
+                                    Analyze Colors
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="processing-options">
+                            <div class="option-group">
+                                <label for="processingBatchSize">Batch Size:</label>
+                                <select id="processingBatchSize" class="select-input">
+                                    <option value="25">25 images</option>
+                                    <option value="50" selected>50 images</option>
+                                    <option value="100">100 images</option>
+                                </select>
+                            </div>
+                            
+                            <div class="option-group">
+                                <label>
+                                    <input type="checkbox" id="forceReprocess">
+                                    Force reprocess existing
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="processing-actions">
+                            <button id="startAiProcessing" class="btn btn-primary">
+                                <i class="fas fa-brain"></i>
+                                Start AI Processing
+                            </button>
+                            <button id="cancelAiProcessing" class="btn btn-warning" style="display: none;">
+                                <i class="fas fa-stop"></i>
+                                Cancel Processing
+                            </button>
+                            <button id="refreshProcessingStatus" class="btn btn-secondary">
+                                <i class="fas fa-sync-alt"></i>
+                                Refresh Status
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -453,6 +583,9 @@
                 </div>
 
                 <div class="captions-container">
+                    <div class="feature-status" id="captionsStatus">
+                        <!-- status will be populated by JavaScript -->
+                    </div>
                     <!-- batch caption generation -->
                     <div class="caption-actions">
                         <div class="action-card">
@@ -530,6 +663,10 @@
                         <div class="progress-header">
                             <h4>Generating Captions...</h4>
                             <span id="progressText">0 / 0 completed</span>
+                            <button class="btn btn-warning" id="cancelBatchCaption" style="display: none;">
+                                <i class="fas fa-times"></i>
+                                Cancel Batch
+                            </button>
                         </div>
                         <div class="progress-bar">
                             <div class="progress-fill" id="progressFill" style="width: 0%"></div>
@@ -682,6 +819,10 @@
                         <div class="progress-header">
                             <h3>Processing Images</h3>
                             <span id="classifyProgressText">0% complete</span>
+                            <button class="btn btn-warning" id="cancelBatchClassification" style="display: none;">
+                                <i class="fas fa-times"></i>
+                                Cancel Batch
+                            </button>
                         </div>
                         <div class="progress-bar">
                             <div class="progress-fill" id="classifyProgressFill"></div>
@@ -701,6 +842,16 @@
                     <h2 class="section-title">Image Gallery</h2>
                     <p class="section-subtitle">Browse your image collection</p>
                 </div>
+                
+                <div class="gallery-container">
+                    <div class="gallery-grid" id="galleryGrid">
+                        <!-- gallery items will be loaded here -->
+                    </div>
+                    
+                    <div class="gallery-pagination" id="galleryPagination">
+                        <!-- pagination will be loaded here -->
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -715,47 +866,50 @@
                 <div class="analytics-grid">
                     <div class="analytics-card">
                         <div class="card-header">
-                            <h3>Database Stats</h3>
+                            <h3>Database Statistics</h3>
                             <i class="fas fa-database"></i>
                         </div>
                         <div class="card-content">
                             <div class="stat-item">
-                                <span class="stat-label">Total Images</span>
-                                <span class="stat-value" id="totalImages">51</span>
+                                <span class="stat-label">Total Images Indexed</span>
+                                <span class="stat-value" id="totalIndexed">113</span>
                             </div>
                             <div class="stat-item">
-                                <span class="stat-label">Storage Used</span>
-                                <span class="stat-value" id="storageUsed">125 MB</span>
+                                <span class="stat-label">Data Folder Size</span>
+                                <span class="stat-value" id="dataFolderSize">131.4 MB</span>
                             </div>
                             <div class="stat-item">
-                                <span class="stat-label">Index Size</span>
-                                <span class="stat-value" id="indexSize">2.5 MB</span>
+                                <span class="stat-label">FAISS Index Size</span>
+                                <span class="stat-value" id="indexSize">2.9 MB</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Images with Captions</span>
+                                <span class="stat-value" id="captionedImages">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Images Classified</span>
+                                <span class="stat-value" id="classifiedImages">-</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Feature Dimensions</span>
+                                <span class="stat-value" id="featureDimensions">2048</span>
                             </div>
                         </div>
                     </div>
 
-                    <div class="analytics-card">
+                    <div class="analytics-card processing-status-card">
                         <div class="card-header">
-                            <h3>Performance</h3>
-                            <i class="fas fa-tachometer-alt"></i>
+                            <h3>AI Processing Status</h3>
+                            <i class="fas fa-cogs"></i>
                         </div>
                         <div class="card-content">
-                            <div class="stat-item">
-                                <span class="stat-label">Avg Search Time</span>
-                                <span class="stat-value" id="avgSearchTime">245 ms</span>
-                            </div>
-                            <div class="stat-item">
-                                <span class="stat-label">Cache Hit Rate</span>
-                                <span class="stat-value" id="cacheHitRate">87%</span>
-                            </div>
-                            <div class="stat-item">
-                                <span class="stat-label">Memory Usage</span>
-                                <span class="stat-value" id="memoryUsage">156 MB</span>
+                            <div class="processing-overview" id="processingOverview">
+                                <!-- Processing status will be populated by JavaScript -->
                             </div>
                         </div>
                     </div>
 
-                    <div class="analytics-card">
+                    <div class="analytics-card precision-card">
                         <div class="card-header">
                             <h3>Precision@K Evaluation</h3>
                             <i class="fas fa-chart-line"></i>
@@ -826,6 +980,5 @@
     <div class="toast-container" id="toastContainer"></div>
 
     <script src="script.js"></script>
-    <script src="advanced_search.js"></script>
 </body>
 </html> 

@@ -19,7 +19,10 @@ const AppState = {
     clipEmbeddingsReady: false,
     textSearchSuggestions: [],
     colourSearchResults: [],
-    colourStatistics: null
+    colourStatistics: null,
+    //cancellation flags
+    cancelUpload: false,
+    cancelProcessing: false
 };
 
 //DOM elements
@@ -70,14 +73,24 @@ const elements = {
     categoryStatsGrid: document.getElementById('categoryStatsGrid'),
     tagsCloud: document.getElementById('tagsCloud'),
     
-    // Text search elements
+    //text search elements
     textSearchInput: document.getElementById('textSearchInput'),
     textSearchBtn: document.getElementById('textSearchBtn'),
     textSearchSuggestions: document.getElementById('textSearchSuggestions'),
     textTopK: document.getElementById('textTopK'),
     textSimilarityThreshold: document.getElementById('textSimilarityThreshold'),
     textCategoryFilter: document.getElementById('textCategoryFilter'),
+    
+    //precision evaluation elements
+    evaluatePrecisionBtn: document.getElementById('evaluatePrecisionBtn'),
+    evaluationSampleSize: document.getElementById('evaluationSampleSize'),
+    evaluationResults: document.getElementById('evaluationResults'),
     exampleQueries: document.querySelectorAll('.example-query'),
+    
+    //caption search elements
+    captionSearchInput: document.getElementById('captionSearchInput'),
+    captionSearchBtn: document.getElementById('captionSearchBtn'),
+    captionSearchLimit: document.getElementById('captionSearchLimit'),
     
     //colour search elements
     colourPicker: document.getElementById('colourPicker'),
@@ -96,6 +109,7 @@ const elements = {
     captionPrompt: document.getElementById('captionPrompt'),
     regenerateAll: document.getElementById('regenerateAll'),
     startBatchCaption: document.getElementById('startBatchCaption'),
+    cancelBatchCaption: document.getElementById('cancelBatchCaption'),
     singleCaptionPrompt: document.getElementById('singleCaptionPrompt'),
     generateSingleCaption: document.getElementById('generateSingleCaption'),
     captionResults: document.getElementById('captionResults'),
@@ -109,6 +123,7 @@ const elements = {
     batchGenerateTags: document.getElementById('batchGenerateTags'),
     batchRegenerate: document.getElementById('batchRegenerate'),
     startBatchClassification: document.getElementById('startBatchClassification'),
+    cancelBatchClassification: document.getElementById('cancelBatchClassification'),
     classifyUploadArea: document.getElementById('classifyUploadArea'),
     classifyFileInput: document.getElementById('classifyFileInput'),
     classifyControls: document.getElementById('classifyControls'),
@@ -189,7 +204,10 @@ const navigation = {
         // special handling for different sections
         switch(sectionId) {
             case 'analytics':
-                analytics.updateStats();
+                //force refresh analytics data
+                setTimeout(() => {
+                    analytics.updateStats();
+                }, 100);
                 break;
         }
         
@@ -215,12 +233,24 @@ const fileUpload = {
             fileUpload.setupUploadArea(elements.uploadArea, elements.uploadFileInput, fileUpload.handleUploadFiles);
         }
         
+        //initialise upload mode handling
+        fileUpload.initUploadModes();
+        
+        //initialize ai processing management
+        aiProcessing.init();
+        
         //upload queue actions
         if (elements.startUpload) {
             elements.startUpload.addEventListener('click', fileUpload.processUploadQueue);
         }
         if (elements.clearQueue) {
             elements.clearQueue.addEventListener('click', fileUpload.clearUploadQueue);
+        }
+        
+        //cancel upload button
+        const cancelUploadBtn = document.getElementById('cancelUpload');
+        if (cancelUploadBtn) {
+            cancelUploadBtn.addEventListener('click', fileUpload.cancelUpload);
         }
     },
     
@@ -352,15 +382,25 @@ const fileUpload = {
         
         loading.show('Uploading images...', 'Processing your images and extracting features');
         
-        // disable actions during upload
-        if (elements.startUpload) elements.startUpload.disabled = true;
+        //show cancel button and disable other actions during upload
+        fileUpload.showCancelButton(true);
         if (elements.clearQueue) elements.clearQueue.disabled = true;
         
         let successful = 0;
         let failed = 0;
         
+        //reset cancellation flag
+        AppState.cancelUpload = false;
+        
         // process each item
         for (let i = 0; i < AppState.uploadQueue.length; i++) {
+            // Check for cancellation before each upload
+            if (AppState.cancelUpload) {
+                console.log('Upload cancelled by user');
+                toast.show('Upload cancelled by user', 'warning');
+                break;
+            }
+            
             const item = AppState.uploadQueue[i];
             item.status = 'uploading';
             fileUpload.updateQueueDisplay();
@@ -375,6 +415,10 @@ const fileUpload = {
                 // indicate if this is the last file in batch for auto-rebuilding faiss
                 const isLastFile = (i === AppState.uploadQueue.length - 1);
                 formData.append('rebuild_index', isLastFile.toString());
+                
+                // add upload mode
+                const uploadMode = fileUpload.getUploadMode();
+                formData.append('simple_mode', (uploadMode === 'simple').toString());
                 
                 // update loading message for last file
                 if (isLastFile) {
@@ -450,8 +494,8 @@ const fileUpload = {
         
         console.log(`Upload completed: ${successful} successful, ${failed} failed`);
         
-        // re-enable actions
-        if (elements.startUpload) elements.startUpload.disabled = false;
+        // re-enable actions and hide cancel button
+        fileUpload.showCancelButton(false);
         if (elements.clearQueue) elements.clearQueue.disabled = false;
         
         // clear queue after upload (only successful ones, or all after delay)
@@ -476,6 +520,59 @@ const fileUpload = {
         const sizes = ['Bytes', 'KB', 'MB', 'GB'];
         const i = Math.floor(Math.log(bytes) / Math.log(k));
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    },
+    
+    initUploadModes: () => {
+        const uploadModeRadios = document.querySelectorAll('input[name="uploadMode"]');
+        const aiProcessingSection = document.getElementById('aiProcessingSection');
+        
+        uploadModeRadios.forEach(radio => {
+            radio.addEventListener('change', () => {
+                if (radio.value === 'simple') {
+                    //show AI processing section for simple mode
+                    if (aiProcessingSection) {
+                        aiProcessingSection.style.display = 'block';
+                    }
+                } else {
+                    //hide AI processing section for full mode
+                    if (aiProcessingSection) {
+                        aiProcessingSection.style.display = 'none';
+                    }
+                }
+            });
+        });
+        
+        //initial state check
+        const checkedMode = document.querySelector('input[name="uploadMode"]:checked');
+        if (checkedMode && checkedMode.value === 'simple' && aiProcessingSection) {
+            aiProcessingSection.style.display = 'block';
+        }
+    },
+    
+    getUploadMode: () => {
+        const checkedMode = document.querySelector('input[name="uploadMode"]:checked');
+        return checkedMode ? checkedMode.value : 'full';
+    },
+    
+    cancelUpload: () => {
+        AppState.cancelUpload = true;
+        console.log('Upload cancellation requested');
+        toast.show('Upload will stop after current image completes', 'info');
+    },
+    
+    showCancelButton: (show = true) => {
+        const cancelBtn = document.getElementById('cancelUpload');
+        const startBtn = document.getElementById('startUpload');
+        
+        if (cancelBtn && startBtn) {
+            if (show) {
+                cancelBtn.style.display = 'inline-block';
+                startBtn.style.display = 'none';
+            } else {
+                cancelBtn.style.display = 'none';
+                startBtn.style.display = 'inline-block';
+            }
+        }
     }
 };
 
@@ -542,7 +639,8 @@ const search = {
                     ? `http://localhost:5000/static/processed/${processedFilename}`
                     : `http://localhost:5000/static/processed/${img.filename.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg')}`;
                 
-                console.log(`[DEBUG] Image ${index}: filename=${img.filename}, filepath=${img.filepath}, processedFilename=${processedFilename}, imageUrl=${imageUrl}`);
+                console.log(`[DEBUG] Image ${index}: filename=${img.filename}, filepath=${img.filepath}, 
+                processedFilename=${processedFilename}, imageUrl=${imageUrl}`);
                 
                 return {
                     id: img.id,
@@ -561,7 +659,13 @@ const search = {
             AppState.lastSearchTime = searchTime; // store for display
             
             search.displayResults(searchResults);
-            navigation.showSection('results');
+            // Show query image and explanations for visual similarity search
+            search.showQueryImageAndExplanations(true);
+            // Keep search section visible and show results
+            navigation.showSection('search');
+            if (elements.resultsSection) {
+                elements.resultsSection.style.display = 'block';
+            }
             
             loading.hide();
             toast.show(`Found ${searchResults.length} similar images`, 'success');
@@ -633,10 +737,26 @@ const search = {
             elements.resultsSection.style.display = 'block';
         }
         
-        // Update explanations module with query image and results
+        // query image and explanations visibility is controlled by individual search functions
+        //visual similarity search will call search.showQueryImageAndExplanations(true) separately
         if (AppState.selectedFile) {
             const queryImageFileName = AppState.selectedFile.name.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg');
             explanations.updateSearchResults(queryImageFileName, results);
+        }
+    },
+    
+    showQueryImageAndExplanations: (show = true) => {
+        const queryPreview = document.querySelector('.query-preview');
+        const showExplanationsBtn = document.getElementById('showExplanationsBtn');
+        
+        if (show) {
+            //show query image and explanations button for visual similarity search
+            if (queryPreview) queryPreview.style.display = 'block';
+            if (showExplanationsBtn) showExplanationsBtn.style.display = 'inline-flex';
+        } else {
+            //hide query image and explanations button for other search types
+            if (queryPreview) queryPreview.style.display = 'none';
+            if (showExplanationsBtn) showExplanationsBtn.style.display = 'none';
         }
     }
 };
@@ -688,7 +808,8 @@ const loading = {
 // analytics management
 const analytics = {
     init: () => {
-        // update stats periodically
+        //load stats immediately and update periodically
+        analytics.updateStats();
         setInterval(() => {
             if (AppState.currentSection === 'analytics') {
                 analytics.updateStats();
@@ -696,26 +817,140 @@ const analytics = {
         }, 5000);
     },
     
-    updateStats: () => {
-        // simulate real-time data updates
-        const stats = {
-            totalImages: 51 + Math.floor(Math.random() * 10),
-            storageUsed: `${(125 + Math.random() * 50).toFixed(1)} MB`,
-            indexSize: `${(2.5 + Math.random() * 1).toFixed(1)} MB`,
-            avgSearchTime: `${(245 + Math.floor(Math.random() * 100))} ms`,
-            cacheHitRate: `${(87 + Math.floor(Math.random() * 10))}%`,
-            memoryUsage: `${(156 + Math.floor(Math.random() * 50))} MB`
-        };
-        
-        Object.entries(stats).forEach(([key, value]) => {
-            const element = document.getElementById(key);
-            if (element) {
-                element.textContent = value;
+    updateStats: async () => {
+        try {
+            //add cache busting to ensure fresh data
+            const cacheBuster = Date.now();
+            const response = await fetch(`http://localhost:5000/api/stats?_=${cacheBuster}`);
+            const data = await response.json();
+            
+            if (response.ok) {
+                //update analytics page stats
+                const statsMap = {
+                    totalIndexed: data.total_indexed,
+                    dataFolderSize: `${data.data_folder_size_mb} MB`,
+                    indexSize: `${data.index_size_mb} MB`,
+                    captionedImages: data.captioned_images,
+                    classifiedImages: data.classified_images,
+                    featureDimensions: data.feature_dimensions.toLocaleString()
+                };
+                
+                Object.entries(statsMap).forEach(([key, value]) => {
+                    const element = document.getElementById(key);
+                    if (element) {
+                        element.textContent = value;
+                    }
+                });
+                
+                //update processing status indicators
+                if (data.processing_stats) {
+                    analytics.updateProcessingStatus(data.processing_stats);
+                    analytics.updateFeatureStatuses(data.processing_stats);
+                }
             }
-        });
+        } catch (error) {
+            console.error('Failed to update analytics stats:', error);
+        }
         
         // update recent activity
         analytics.updateRecentActivity();
+    },
+    
+    updateProcessingStatus: (stats) => {
+        const processingOverview = document.getElementById('processingOverview');
+        if (!processingOverview) return;
+        
+        const features = [
+            {
+                name: 'Captions',
+                icon: 'fas fa-comment-alt',
+                data: stats.captions,
+                color: '#3b82f6'
+            },
+            {
+                name: 'Classifications',
+                icon: 'fas fa-tags',
+                data: stats.classifications,
+                color: '#10b981'
+            },
+            {
+                name: 'Color Analysis',
+                icon: 'fas fa-palette',
+                data: stats.color_analysis,
+                color: '#f59e0b'
+            },
+            {
+                name: 'CLIP Embeddings',
+                icon: 'fas fa-brain',
+                data: stats.clip_embeddings,
+                color: '#8b5cf6'
+            }
+        ];
+        
+        const statusHtml = features.map(feature => {
+            const percentage = feature.data.percentage || 0;
+            const statusClass = percentage >= 80 ? 'excellent' : percentage >= 50 ? 'good' : percentage >= 20 ? 'fair' : 'poor';
+            
+            return `
+                <div class="processing-item ${statusClass}">
+                    <div class="processing-header">
+                        <i class="${feature.icon}" style="color: ${feature.color}"></i>
+                        <span class="processing-name">${feature.name}</span>
+                        <span class="processing-percentage">${percentage}%</span>
+                    </div>
+                    <div class="processing-bar">
+                        <div class="processing-fill" style="width: ${percentage}%; background: ${feature.color}"></div>
+                    </div>
+                    <div class="processing-details">
+                        ${feature.data.count}/${feature.data.total} images processed
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        processingOverview.innerHTML = statusHtml;
+    },
+    
+    updateFeatureStatuses: (stats) => {
+        //update individual feature status indicators
+        analytics.updateFeatureStatus('textSearchStatus', 'CLIP Text Search', stats.clip_embeddings, 'fas fa-search');
+        analytics.updateFeatureStatus('categorySearchStatus', 'Category Search', stats.classifications, 'fas fa-tags');
+        analytics.updateFeatureStatus('colourSearchStatus', 'Color Search', stats.color_analysis, 'fas fa-palette');
+        analytics.updateFeatureStatus('captionsStatus', 'Caption Generation', stats.captions, 'fas fa-comment-alt');
+    },
+    
+    updateFeatureStatus: (elementId, featureName, data, icon) => {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        
+        const percentage = data.percentage || 0;
+        const isReady = percentage >= 80;
+        
+        let statusHtml;
+        if (data.total === 0) {
+            statusHtml = `
+                <div class="feature-status-indicator warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span>No images found. Upload some images first to enable ${featureName.toLowerCase()}.</span>
+                </div>
+            `;
+        } else if (isReady) {
+            statusHtml = `
+                <div class="feature-status-indicator ready">
+                    <i class="fas fa-check-circle"></i>
+                    <span>${featureName} is ready! ${data.count}/${data.total} images processed (${percentage}%)</span>
+                </div>
+            `;
+        } else {
+            statusHtml = `
+                <div class="feature-status-indicator partial">
+                    <i class="fas fa-hourglass-half"></i>
+                    <span>${featureName} partially ready. ${data.count}/${data.total} images processed (${percentage}%)</span>
+                </div>
+            `;
+        }
+        
+        element.innerHTML = statusHtml;
     },
     
     updateRecentActivity: () => {
@@ -742,6 +977,9 @@ const captions = {
     init: () => {
         if (elements.startBatchCaption) {
             elements.startBatchCaption.addEventListener('click', captions.startBatchGeneration);
+        }
+        if (elements.cancelBatchCaption) {
+            elements.cancelBatchCaption.addEventListener('click', captions.cancelBatchGeneration);
         }
         if (elements.generateSingleCaption) {
             elements.generateSingleCaption.addEventListener('click', captions.generateSingleCaption);
@@ -802,7 +1040,12 @@ const captions = {
         console.log('Starting batch caption generation...', { limit, prompt, regenerate });
         
         loading.show('Starting batch caption generation...', 'Analyzing images and generating captions');
-        captions.showProgress(true);
+        
+        //brief delay to show loading, then switch to progress view
+        setTimeout(() => {
+            loading.hide();
+            captions.showProgress(true);
+        }, 1000);
         
         try {
             const formData = new FormData();
@@ -895,29 +1138,43 @@ const captions = {
             </div>
         `;
         
-        elements.captionGrid.innerHTML = result.results.map(item => `
+        elements.captionGrid.innerHTML = result.results.map(item => {
+            //generate image URL for display
+            const imageUrl = `http://localhost:5000/static/processed/${item.filename.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg')}`;
+            
+            return `
             <div class="caption-result-card ${item.status}">
-                <div class="result-header">
-                    <span class="filename">${item.filename}</span>
-                    <span class="status-indicator">
-                        <i class="fas fa-${item.status === 'success' ? 'check-circle' : 'exclamation-circle'}"></i>
-                    </span>
+                <div class="result-image-container">
+                    <img src="${imageUrl}" alt="${item.filename}" class="result-image"
+                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; color:#666;">
+                        <i class="fas fa-image"></i> Image not found
+                    </div>
                 </div>
-                <div class="caption-content">
-                    ${item.status === 'success' ? `
-                        <div class="caption-text">
-                            <i class="fas fa-comment"></i>
-                            <span>"${item.caption}"</span>
-                        </div>
-                    ` : `
-                        <div class="error-text">
-                            <i class="fas fa-exclamation-triangle"></i>
-                            <span>${item.error || 'Caption generation failed'}</span>
-                        </div>
-                    `}
+                <div class="result-info">
+                    <div class="result-header">
+                        <span class="filename">${item.filename}</span>
+                        <span class="status-indicator">
+                            <i class="fas fa-${item.status === 'success' ? 'check-circle' : 'exclamation-circle'}"></i>
+                        </span>
+                    </div>
+                    <div class="caption-content">
+                        ${item.status === 'success' ? `
+                            <div class="caption-text">
+                                <i class="fas fa-comment"></i>
+                                <span>"${item.caption}"</span>
+                            </div>
+                        ` : `
+                            <div class="error-text">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <span>${item.error || 'Caption generation failed'}</span>
+                            </div>
+                        `}
+                    </div>
                 </div>
             </div>
-        `).join('');
+            `;
+        }).join('');
         
         elements.captionResults.style.display = 'block';
         elements.captionResults.scrollIntoView({ behavior: 'smooth' });
@@ -960,10 +1217,41 @@ const captions = {
         elements.captionResults.scrollIntoView({ behavior: 'smooth' });
     },
     
+    cancelBatchGeneration: async () => {
+        try {
+            const response = await fetch('http://localhost:5000/api/batch/cancel', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    process_type: 'batch_captions'
+                })
+            });
+            
+            if (response.ok) {
+                toast.show('Batch caption generation cancelled', 'warning');
+                captions.showProgress(false);
+                loading.hide();
+            } else {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `HTTP ${response.status}`);
+            }
+        } catch (error) {
+            console.error('Cancel error:', error);
+            toast.show(`Failed to cancel batch generation: ${error.message}`, 'error');
+        }
+    },
+    
     showProgress: (show) => {
         if (!elements.captionProgress) return;
         
         elements.captionProgress.style.display = show ? 'block' : 'none';
+        
+        // show/hide cancel button
+        if (elements.cancelBatchCaption) {
+            elements.cancelBatchCaption.style.display = show ? 'inline-flex' : 'none';
+        }
         
         if (show) {
             // simulate progress for batch operations
@@ -1081,7 +1369,13 @@ const searchTabs = {
     
     loadCategories: async () => {
         try {
-            const response = await fetch('/api/categories');
+            const response = await fetch('http://localhost:5000/api/categories');
+            
+            if (!response.ok) {
+                console.warn('Categories API returned status:', response.status);
+                return;
+            }
+            
             const data = await response.json();
             
             if (data.available_categories && data.available_categories.categories) {
@@ -1162,8 +1456,20 @@ const searchTabs = {
                     classification_confidence: result.classification_confidence
                 }));
                 
-                search.displayResults();
-                navigation.showSection('results');
+                //hide query image and explanations for category search
+                search.showQueryImageAndExplanations(false);
+                if (elements.queryImageName) {
+                    elements.queryImageName.textContent = `Category: "${category}"`;
+                }
+                
+                search.displayResults(AppState.searchResults);
+                
+                //keep search section visible and show results
+                navigation.showSection('search');
+                if (elements.resultsSection) {
+                    elements.resultsSection.style.display = 'block';
+                    elements.resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
                 
                 //update results header
                 elements.resultsCount.textContent = data.results.length;
@@ -1175,7 +1481,10 @@ const searchTabs = {
             }
         } catch (error) {
             console.error('Category search error:', error);
-            toast.show(`Category search failed: ${error.message}`, 'error');
+            //only show error toast if it's not a JSON parsing error (which might be from other API calls)
+            if (!error.message.includes('Unexpected token') && !error.message.includes('<!doctype')) {
+                toast.show(`Category search failed: ${error.message}`, 'error');
+            }
         } finally {
             loading.hide();
         }
@@ -1196,6 +1505,8 @@ const searchTabs = {
             const response = await fetch(`http://localhost:5000/api/search/tags?tags=${encodeURIComponent(tags)}&limit=${limit}`);
             const data = await response.json();
             
+            console.log('[DEBUG] Tag search response:', data);
+            
             if (response.ok) {
                 AppState.searchResults = data.results.map((result, index) => ({
                     filename: result.filename,
@@ -1207,8 +1518,20 @@ const searchTabs = {
                     tags: result.tags
                 }));
                 
-                search.displayResults();
-                navigation.showSection('results');
+                //hide query image and explanations for tag search
+                search.showQueryImageAndExplanations(false);
+                if (elements.queryImageName) {
+                    elements.queryImageName.textContent = `Tags: "${tags}"`;
+                }
+                
+                search.displayResults(AppState.searchResults);
+                
+                //keep search section visible and show results
+                navigation.showSection('search');
+                if (elements.resultsSection) {
+                    elements.resultsSection.style.display = 'block';
+                    elements.resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
                 
                 //update results header
                 elements.resultsCount.textContent = data.results.length;
@@ -1247,6 +1570,9 @@ const classification = {
         if (elements.startBatchClassification) {
             elements.startBatchClassification.addEventListener('click', classification.startBatchClassification);
         }
+        if (elements.cancelBatchClassification) {
+            elements.cancelBatchClassification.addEventListener('click', classification.cancelBatchClassification);
+        }
         
         //single image classification upload
         if (elements.classifyUploadArea && elements.classifyFileInput) {
@@ -1267,8 +1593,9 @@ const classification = {
         classification.loadStats();
     },
     
-    handleClassifyFile: (file) => {
-        AppState.classifyFile = file;
+    handleClassifyFile: (files) => {
+        //extract the first file from FileList
+        AppState.classifyFile = files[0];
         if (elements.classifyControls) {
             elements.classifyControls.style.display = 'block';
         }
@@ -1291,7 +1618,7 @@ const classification = {
             formData.append('generate_tags', generateTags);
             formData.append('regenerate', regenerate);
             
-            const response = await fetch('/api/classify/batch', {
+            const response = await fetch('http://localhost:5000/api/classify/batch', {
                 method: 'POST',
                 body: formData
             });
@@ -1335,7 +1662,7 @@ const classification = {
             formData.append('top_k', topK);
             formData.append('generate_tags', 'true');
             
-            const response = await fetch('/api/classify', {
+            const response = await fetch('http://localhost:5000/api/classify', {
                 method: 'POST',
                 body: formData
             });
@@ -1349,6 +1676,7 @@ const classification = {
                     confidence: data.confidence_score,
                     classifications: data.classifications,
                     tags: data.tags,
+                    image_url: data.image_url,
                     status: 'success'
                 };
                 
@@ -1369,7 +1697,7 @@ const classification = {
     
     loadStats: async () => {
         try {
-            const response = await fetch('/api/categories');
+            const response = await fetch('http://localhost:5000/api/categories');
             const data = await response.json();
             
             if (response.ok && data.database_stats) {
@@ -1413,6 +1741,13 @@ const classification = {
         
         const resultsHtml = data.results.map(result => `
             <div class="classify-result-card">
+                ${result.image_url ? `
+                    <img src="${result.image_url}" alt="${result.filename}" class="classify-result-image"
+                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <div class="image-error" style="display:none; align-items:center; justify-content:center; height:200px; background:#f0f0f0; color:#666;">
+                        <i class="fas fa-image"></i> Image not found
+                    </div>
+                ` : ''}
                 <div class="classify-result-info">
                     <div class="classify-result-filename">${result.filename}</div>
                     <div class="classify-result-category">
@@ -1432,9 +1767,40 @@ const classification = {
         elements.classifyResults.style.display = 'block';
     },
     
+    cancelBatchClassification: async () => {
+        try {
+            const response = await fetch('http://localhost:5000/api/batch/cancel', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    process_type: 'batch_classifications'
+                })
+            });
+            
+            if (response.ok) {
+                toast.show('Batch classification cancelled', 'warning');
+                classification.showProgress(false);
+                loading.hide();
+            } else {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `HTTP ${response.status}`);
+            }
+        } catch (error) {
+            console.error('Cancel error:', error);
+            toast.show(`Failed to cancel batch classification: ${error.message}`, 'error');
+        }
+    },
+    
     showProgress: (show) => {
         if (elements.classifyProgress) {
             elements.classifyProgress.style.display = show ? 'block' : 'none';
+        }
+        
+        //show/hide cancel button
+        if (elements.cancelBatchClassification) {
+            elements.cancelBatchClassification.style.display = show ? 'inline-flex' : 'none';
         }
     },
     
@@ -1544,27 +1910,49 @@ const explanations = {
     displayExplanations: (data) => {
         if (!elements.explanationsGrid || !data.explanation_urls) return;
         
-        const explanationCards = [];
+        let content = '';
         
-        //query image explanation
+        //query image explanation - use large comparison layout
         if (data.explanation_urls.query) {
-            explanationCards.push(explanations.createExplanationCard(
-                'Query Image',
-                'query',
-                data.query_image,
-                data.explanation_urls.query,
-                'This heatmap shows which areas of your query image were most important for feature extraction.'
-            ));
+            const originalImageUrl = data.query_image.includes('_resized') 
+                ? `http://localhost:5000/static/processed/${data.query_image}`
+                : `http://localhost:5000/static/processed/${data.query_image.replace(/\.(jpg|jpeg|png)$/i, '_resized.jpg')}`;
+            
+            content += `
+                <div class="explanation-comparison">
+                    <div class="comparison-image">
+                        <h4>Original Image</h4>
+                        <img src="${originalImageUrl}" alt="Original image" />
+                    </div>
+                    <div class="comparison-image">
+                        <h4>Grad-CAM Heatmap</h4>
+                        <img src="${data.explanation_urls.query}" alt="Grad-CAM heatmap" />
+                    </div>
+                </div>
+                <p class="explanation-description">This heatmap shows which areas of your query image were most important for feature extraction.</p>
+                
+                <div class="explanation-actions">
+                    <button class="btn-explanation" onclick="explanations.viewOverlay('${originalImageUrl}', '${data.explanation_urls.query}', 'Query Image')">
+                        <i class="fas fa-expand"></i>
+                        View Full Size
+                    </button>
+                    <button class="btn-explanation primary" onclick="explanations.downloadExplanation('${data.explanation_urls.query}', '${data.query_image}_gradcam')">
+                        <i class="fas fa-download"></i>
+                        Download
+                    </button>
+                </div>
+            `;
         }
         
-        // Similar images explanations
+        //similar images explanations - use smaller cards
+        const similarCards = [];
         Object.keys(data.explanation_urls).forEach(key => {
             if (key.startsWith('similar_')) {
                 const index = parseInt(key.split('_')[1]);
                 const similarResult = AppState.searchResults[index - 1];
                 
                 if (similarResult) {
-                    explanationCards.push(explanations.createExplanationCard(
+                    similarCards.push(explanations.createExplanationCard(
                         `Similar Image #${index}`,
                         'similar',
                         similarResult.filename,
@@ -1576,7 +1964,11 @@ const explanations = {
             }
         });
         
-        elements.explanationsGrid.innerHTML = explanationCards.join('');
+        if (similarCards.length > 0) {
+            content += '<div class="similar-explanations-grid">' + similarCards.join('') + '</div>';
+        }
+        
+        elements.explanationsGrid.innerHTML = content;
         
         //bind click events for overlay viewing
         explanations.bindOverlayEvents();
@@ -1723,13 +2115,7 @@ const explanations = {
         AppState.lastQueryImage = queryImage;
         AppState.searchResults = results;
         
-        //show explanation button
-        if (elements.showExplanationsBtn && results && results.length > 0) {
-            elements.showExplanationsBtn.style.display = 'inline-flex';
-        } else if (elements.showExplanationsBtn) {
-            elements.showExplanationsBtn.style.display = 'none';
-        }
-        
+        //explanation button visibility is controlled by individual search types
         //hide explanations section if visible
         if (AppState.explanationsVisible) {
             explanations.hideExplanations();
@@ -1800,7 +2186,7 @@ const textSearch = {
     
     checkClipEmbeddingsStatus: async () => {
         try {
-            const response = await fetch('/api/embeddings/clip/status');
+            const response = await fetch('http://localhost:5000/api/embeddings/clip/status');
             const data = await response.json();
             
             AppState.clipEmbeddingsReady = data.text_search_ready;
@@ -1836,21 +2222,21 @@ const textSearch = {
         
         if (text_search_ready) {
             return `
-                <div class="text-search-status">
+                <div class="feature-status-indicator ready">
                     <i class="fas fa-check-circle"></i>
                     <span>Text search is ready! ${with_clip_embeddings}/${total_images} images have CLIP embeddings (${percentage_complete.toFixed(1)}%)</span>
                 </div>
             `;
         } else if (total_images === 0) {
             return `
-                <div class="text-search-status warning">
+                <div class="feature-status-indicator warning">
                     <i class="fas fa-exclamation-triangle"></i>
                     <span>No images found. Upload some images first to enable text search.</span>
                 </div>
             `;
         } else {
             return `
-                <div class="text-search-status warning">
+                <div class="feature-status-indicator partial">
                     <i class="fas fa-hourglass-half"></i>
                     <span>Text search not ready. ${with_clip_embeddings}/${total_images} images have CLIP embeddings. 
                     <button class="btn btn-small" onclick="textSearch.generateEmbeddings()">Generate Now</button></span>
@@ -1863,7 +2249,7 @@ const textSearch = {
         try {
             toast.show('Generating CLIP embeddings...', 'info');
             
-            const response = await fetch('/api/embeddings/clip/generate', {
+            const response = await fetch('http://localhost:5000/api/embeddings/clip/generate', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -1892,7 +2278,7 @@ const textSearch = {
         if (!elements.textCategoryFilter) return;
         
         try {
-            const response = await fetch('/api/analytics/categories');
+            const response = await fetch('http://localhost:5000/api/categories');
             const data = await response.json();
             
             //clear existing options except "All categories"
@@ -1908,7 +2294,8 @@ const textSearch = {
             }
             
         } catch (error) {
-            console.error('Failed to load categories:', error);
+            console.warn('Failed to load categories:', error);
+            //don't show error notifications for category loading issues as the manual search still works
         }
     },
     
@@ -1925,7 +2312,7 @@ const textSearch = {
     
     loadSuggestions: async (query) => {
         try {
-            const response = await fetch(`/api/search/text/suggestions?q=${encodeURIComponent(query)}`);
+            const response = await fetch(`http://localhost:5000/api/search/text/suggestions?q=${encodeURIComponent(query)}`);
             const data = await response.json();
             
             AppState.textSearchSuggestions = data.suggestions || [];
@@ -1996,7 +2383,7 @@ const textSearch = {
         try {
             console.log(`Performing text search: "${query}"`);
             
-            const endpoint = categoryFilter ? '/api/search/text/advanced' : '/api/search/text';
+            const endpoint = categoryFilter ? 'http://localhost:5000/api/search/text/advanced' : 'http://localhost:5000/api/search/text';
             const requestBody = {
                 query: query,
                 top_k: topK,
@@ -2067,12 +2454,10 @@ const textSearch = {
         }
         
         //show query information
+        //hide query image and explanations for text search
+        search.showQueryImageAndExplanations(false);
         if (elements.queryImageName) {
             elements.queryImageName.textContent = `Text Query: "${query}"`;
-        }
-        
-        if (elements.queryImage) {
-            elements.queryImage.style.display = 'none';
         }
         
         //display results grid
@@ -2097,7 +2482,7 @@ const textSearch = {
                     <div class="result-card text-search-result">
                         <div class="text-similarity-score">${similarity}%</div>
                         <div class="result-image-container">
-                            <img src="${imageUrl}" alt="${filename}" onerror="this.src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\"><rect width=\"200\" height=\"200\" fill=\"%23f0f0f0\"/><text x=\"100\" y=\"100\" text-anchor=\"middle\" fill=\"%23999\">No Image</text></svg>'">
+                            <img src="${imageUrl}" alt="${filename}" onerror="this.style.display='none'; this.parentNode.innerHTML='<div class=&quot;image-not-found&quot;>Image not found</div>'">
                         </div>
                         <div class="result-info">
                             <div class="result-filename">${filename}</div>
@@ -2115,6 +2500,131 @@ const textSearch = {
         //store results for potential explanation
         AppState.searchResults = results;
         AppState.lastQueryImage = null; //no query image for text search
+    }
+};
+
+//caption search module
+const captionSearch = {
+    init: () => {
+        console.log('Initializing caption search...');
+        captionSearch.bindEvents();
+    },
+    
+    bindEvents: () => {
+        if (elements.captionSearchBtn) {
+            elements.captionSearchBtn.addEventListener('click', captionSearch.performSearch);
+        }
+        
+        if (elements.captionSearchInput) {
+            elements.captionSearchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    captionSearch.performSearch();
+                }
+            });
+        }
+    },
+    
+    performSearch: async () => {
+        const query = elements.captionSearchInput?.value.trim();
+        const limit = elements.captionSearchLimit?.value || 20;
+        
+        if (!query) {
+            utils.showToast('Please enter a search term', 'warning');
+            return;
+        }
+        
+        try {
+            loading.show('Searching captions...', `Finding images with captions containing: "${query}"`);
+            
+            console.log(`[INFO] Caption search: "${query}" (limit: ${limit})`);
+            
+            const response = await fetch(`http://localhost:5000/api/search/caption?query=${encodeURIComponent(query)}&limit=${limit}`);
+            const data = await response.json();
+            
+            if (response.ok) {
+                AppState.searchResults = data.results.map((result, index) => ({
+                    filename: result.filename,
+                    path: result.image_url,
+                    similarity: null,
+                    rank: index + 1,
+                    display_caption: result.caption,
+                    caption_confidence: result.caption_confidence,
+                    primary_category: result.primary_category,
+                    tags: result.tags,
+                    match_type: 'caption'
+                }));
+                
+                captionSearch.displayResults(data);
+                navigation.showSection('search');
+                
+                if (elements.resultsSection) {
+                    elements.resultsSection.style.display = 'block';
+                    elements.resultsSection.scrollIntoView({ behavior: 'smooth' });
+                }
+                
+                utils.showToast(`Found ${data.results.length} images with captions containing "${query}"`, 'success');
+                
+            } else {
+                throw new Error(data.error || 'Caption search failed');
+            }
+            
+        } catch (error) {
+            console.error('Caption search failed:', error);
+            utils.showToast(`Caption search failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    displayResults: (data) => {
+        if (!elements.resultsGrid || !elements.resultsCount || !elements.searchTime) {
+            return;
+        }
+        
+        elements.resultsCount.textContent = `${data.results.length} results`;
+        elements.searchTime.textContent = 'Instant';
+        
+        const resultsHtml = data.results.map((result, index) => {
+            return `
+                <div class="result-card">
+                    <img src="${result.image_url}" 
+                         alt="${result.caption || result.filename}" 
+                         class="result-image"
+                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <div class="image-error" style="display:none; align-items:center; justify-content:center; height:150px; background:#f0f0f0; color:#666;">
+                        <i class="fas fa-image"></i> Image not found
+                    </div>
+                    <div class="result-info">
+                        <div class="result-filename">${result.filename}</div>
+                        ${result.caption ? `
+                            <div class="result-caption">
+                                <i class="fas fa-comment"></i>
+                                <span>${result.caption}</span>
+                                ${result.caption_confidence ? `
+                                    <span class="caption-confidence">(${(result.caption_confidence * 100).toFixed(0)}%)</span>
+                                ` : ''}
+                            </div>
+                        ` : ''}
+                        ${result.primary_category ? `
+                            <div class="result-category">
+                                <i class="fas fa-tag"></i>
+                                <span class="category-label">${result.primary_category}</span>
+                            </div>
+                        ` : ''}
+                        <div class="result-match-type">
+                            <i class="fas fa-search"></i>
+                            <span>Caption Match</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        elements.resultsGrid.innerHTML = resultsHtml;
+        
+        //s tore results for potential explanation
+        AppState.searchResults = data.results;
+        AppState.lastQueryImage = null; //no query image for caption search
     }
 };
 
@@ -2193,7 +2703,7 @@ const colourSearch = {
         if (!elements.colourStatistics) return;
         
         try {
-            const response = await fetch('/api/colours/statistics');
+            const response = await fetch('http://localhost:5000/api/colours/statistics');
             const data = await response.json();
             
             if (response.ok && data.statistics) {
@@ -2296,7 +2806,7 @@ const colourSearch = {
         try {
             toast.show('analyzing colours for all images...', 'info');
             
-            const response = await fetch('/api/colours/batch', {
+            const response = await fetch('http://localhost:5000/api/colours/batch', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -2344,7 +2854,7 @@ const colourSearch = {
         try {
             console.log(`performing colour search: ${targetcolour}`);
             
-            const response = await fetch('/api/search/colour', {
+            const response = await fetch('http://localhost:5000/api/search/colour', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -2403,12 +2913,10 @@ const colourSearch = {
         }
         
         //show query information
+        // Hide query image and explanations for color search
+        search.showQueryImageAndExplanations(false);
         if (elements.queryImageName) {
             elements.queryImageName.textContent = `colour search: ${targetcolour}`;
-        }
-        
-        if (elements.queryImage) {
-            elements.queryImage.style.display = 'none';
         }
         
         //display results grid
@@ -2427,7 +2935,7 @@ const colourSearch = {
             const resultsHtml = results.map(result => {
                 const filename = result.filename || 'unknown.jpg';
                 const imageUrl = `http://localhost:5000/static/processed/${filename.replace('.jpg', '_resized.jpg')}`;
-                const similarity = (result.colour_similarity * 100).toFixed(1);
+                const similarity = result.similarity ? (result.similarity * 100).toFixed(1) : 'N/A';
                 
                 //create colour palette preview
                 let paletteHtml = '';
@@ -2443,14 +2951,17 @@ const colourSearch = {
                 
                 return `
                     <div class="result-card colour-search-result">
-                        <div class="colour-similarity-score">${similarity}%</div>
+                        <div class="colour-similarity-score">${similarity}${similarity !== 'N/A' ? '%' : ''}</div>
                         <div class="result-image-container">
-                            <img src="${imageUrl}" alt="${filename}" onerror="this.src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\"><rect width=\"200\" height=\"200\" fill=\"%23f0f0f0\"/><text x=\"100\" y=\"100\" text-anchor=\"middle\" fill=\"%23999\">no image</text></svg>'">
+                            <img src="${imageUrl}" alt="${filename}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="image-error" style="display:none; align-items:center; justify-content:center; height:200px; background:#f0f0f0; color:#666; border-radius:var(--border-radius);">
+                                <i class="fas fa-image"></i> Image not found
+                            </div>
                             ${paletteHtml}
                         </div>
                         <div class="result-info">
                             <div class="result-filename">${filename}</div>
-                            <div class="result-similarity">similarity: ${similarity}%</div>
+                            <div class="result-similarity">similarity: ${similarity}${similarity !== 'N/A' ? '%' : ''}</div>
                             ${result.matching_colour ? `<div class="result-colour">matching: ${result.matching_colour.colour_name}</div>` : ''}
                             ${result.caption ? `<div class="result-caption">${result.caption}</div>` : ''}
                             ${result.category ? `<div class="result-category"><i class="fas fa-tag"></i> ${result.category}</div>` : ''}
@@ -2468,7 +2979,507 @@ const colourSearch = {
     }
 };
 
+//gallery module
+const gallery = {
+    currentPage: 1,
+    perPage: 20,
+    sortBy: 'created_at',
+    order: 'desc',
+    
+    init: () => {
+        console.log('Initializing gallery...');
+        gallery.bindEvents();
+    },
+    
+    bindEvents: () => {
+        //gallery will be loaded when section is shown
+        //add event listener for when gallery section becomes active
+        const galleryNavLink = document.querySelector('a[href="#gallery"]');
+        if (galleryNavLink) {
+            galleryNavLink.addEventListener('click', () => {
+                setTimeout(() => gallery.loadGallery(), 100);
+            });
+        }
+    },
+    
+    loadGallery: async (page = 1) => {
+        try {
+            console.log('[DEBUG] Loading gallery page:', page);
+            loading.show('Loading gallery...', 'Fetching your image collection');
+            
+            const url = `http://localhost:5000/api/gallery?page=${page}&per_page=${gallery.perPage}&sort_by=${gallery.sortBy}&order=${gallery.order}`;
+            console.log('[DEBUG] Gallery API URL:', url);
+            
+            const response = await fetch(url);
+            const data = await response.json();
+            
+            console.log('[DEBUG] Gallery API response:', response.status, data);
+            
+            if (response.ok) {
+                gallery.currentPage = page;
+                gallery.displayGallery(data);
+            } else {
+                throw new Error(data.error || 'Gallery loading failed');
+            }
+            
+        } catch (error) {
+            console.error('Gallery error:', error);
+            utils.showToast(`Gallery loading failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    displayGallery: (data) => {
+        const galleryContainer = document.getElementById('galleryGrid');
+        if (!galleryContainer) return;
+        
+        console.log('Gallery data received:', data.images.slice(0, 3)); //log first 3 images for debugging
+        
+        if (data.images.length === 0) {
+            galleryContainer.innerHTML = `
+                <div class="no-results">
+                    <i class="fas fa-images"></i>
+                    <h3>No images found</h3>
+                    <p>Upload some images to see them in the gallery</p>
+                </div>
+            `;
+            return;
+        }
+        
+        const imagesHtml = data.images.map(image => `
+            <div class="gallery-item">
+                <img src="${image.image_url}" alt="${image.filename}" 
+                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                <div class="image-error" style="display:none; align-items:center; justify-content:center; height:200px; background:#f0f0f0; color:#666;">
+                    <i class="fas fa-image"></i> Image not found
+                </div>
+                <div class="gallery-item-info">
+                    <div class="gallery-filename">${image.filename}</div>
+                    ${image.caption && image.caption.trim() ? 
+                        `<div class="gallery-caption"><i class="fas fa-comment-alt"></i> ${image.caption}</div>` : 
+                        `<div class="gallery-caption-missing"><i class="fas fa-comment-slash"></i> No caption available</div>`
+                    }
+                    ${image.category && image.category !== 'unknown' && image.category !== null ? 
+                        `<div class="gallery-category"><i class="fas fa-tag"></i> ${image.category}</div>` : 
+                        `<div class="gallery-category-missing"><i class="fas fa-tags"></i> Not classified</div>`
+                    }
+                </div>
+            </div>
+        `).join('');
+        
+        galleryContainer.innerHTML = imagesHtml;
+        
+        //update pagination
+        gallery.updatePagination(data.pagination);
+    },
+    
+    updatePagination: (pagination) => {
+        const paginationContainer = document.getElementById('galleryPagination');
+        if (!paginationContainer) {
+            console.log('[DEBUG] Pagination container not found');
+            return;
+        }
+        
+        const { page, total_pages, has_prev, has_next, total_images } = pagination;
+        console.log('[DEBUG] Updating pagination:', pagination);
+        
+        paginationContainer.innerHTML = `
+            <div class="pagination-info">
+                Showing page ${page} of ${total_pages} (${total_images} total images)
+            </div>
+            <div class="pagination-controls">
+                <button class="pagination-btn" ${!has_prev ? 'disabled' : ''} onclick="gallery.loadGallery(${page - 1})">
+                    <i class="fas fa-chevron-left"></i> Previous
+                </button>
+                <span class="page-indicator">${page} / ${total_pages}</span>
+                <button class="pagination-btn" ${!has_next ? 'disabled' : ''} onclick="gallery.loadGallery(${page + 1})">
+                    Next <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        `;
+        
+        console.log('[DEBUG] Pagination HTML updated');
+    }
+};
+
+//stats module for dynamic dashboard stats
+const stats = {
+    init: () => {
+        console.log('Initializing stats...');
+        stats.loadStats();
+        
+        //refresh stats every 30 seconds
+        setInterval(stats.loadStats, 30000);
+    },
+    
+    loadStats: async () => {
+        try {
+            const response = await fetch('http://localhost:5000/api/stats');
+            const data = await response.json();
+            
+            if (response.ok) {
+                stats.updateStats(data);
+            }
+        } catch (error) {
+            console.error('Stats loading failed:', error);
+        }
+    },
+    
+    updateStats: (data) => {
+        //update dashboard stats (banner area)
+        const statsElements = {
+            imagesIndexed: document.querySelector('.stat-number'),
+            featureDimensions: document.querySelectorAll('.stat-number')[1],
+            searchTime: document.querySelectorAll('.stat-number')[2]
+        };
+        
+        if (statsElements.imagesIndexed) {
+            statsElements.imagesIndexed.textContent = data.total_indexed || '0';
+        }
+        
+        if (statsElements.featureDimensions) {
+            statsElements.featureDimensions.textContent = data.feature_dimensions || '2,048';
+        }
+        
+        if (statsElements.searchTime) {
+            statsElements.searchTime.textContent = '< 1s';  //keep static for now
+        }
+    }
+};
+
 //initialize app
+//precision evaluation functionality
+const precisionEvaluation = {
+    init: () => {
+        if (elements.evaluatePrecisionBtn) {
+            elements.evaluatePrecisionBtn.addEventListener('click', precisionEvaluation.runEvaluation);
+        }
+    },
+    
+    runEvaluation: async () => {
+        const sampleSize = elements.evaluationSampleSize ? parseInt(elements.evaluationSampleSize.value) : 20;
+        
+        try {
+            toast.show('Starting precision@k evaluation...', 'info');
+            loading.show('Running Precision@K Evaluation', `Evaluating ${sampleSize} random images for search accuracy`);
+            
+            const response = await fetch('http://localhost:5000/api/evaluation/precision', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    sample_size: sampleSize,
+                    k_values: [1, 3, 5, 10]
+                })
+            });
+            
+            const data = await response.json();
+            
+            if (response.ok) {
+                precisionEvaluation.displayResults(data);
+                toast.show(`Evaluation completed! Tested ${data.total_evaluated} images.`, 'success');
+            } else {
+                throw new Error(data.error || 'Evaluation failed');
+            }
+            
+        } catch (error) {
+            console.error('Precision evaluation failed:', error);
+            toast.show(`Evaluation failed: ${error.message}`, 'error');
+        } finally {
+            loading.hide();
+        }
+    },
+    
+    displayResults: (data) => {
+        if (!elements.evaluationResults) return;
+        
+        const precision = data.average_precision;
+        
+        const resultsHTML = `
+            <div class="evaluation-summary">
+                <div class="evaluation-header">
+                    <h4>Search Accuracy Results</h4>
+                    <div class="evaluation-subtitle">
+                        Evaluated <strong>${data.total_evaluated}</strong> random queries to measure search precision
+                    </div>
+                </div>
+                
+                <div class="precision-metrics-grid">
+                    <div class="metric-card excellent">
+                        <div class="metric-icon"></div>
+                        <div class="metric-value">${(precision['precision@1'] * 100).toFixed(1)}%</div>
+                        <div class="metric-label">Top Result Accuracy</div>
+                        <div class="metric-description">Perfect matches in #1 position</div>
+                    </div>
+                    <div class="metric-card great">
+                        <div class="metric-icon"></div>
+                        <div class="metric-value">${(precision['precision@3'] * 100).toFixed(1)}%</div>
+                        <div class="metric-label">Top 3 Precision</div>
+                        <div class="metric-description">Relevant results in top 3</div>
+                    </div>
+                    <div class="metric-card good">
+                        <div class="metric-icon"></div>
+                        <div class="metric-value">${(precision['precision@5'] * 100).toFixed(1)}%</div>
+                        <div class="metric-label">Top 5 Precision</div>
+                        <div class="metric-description">Relevant results in top 5</div>
+                    </div>
+                    <div class="metric-card solid">
+                        <div class="metric-icon"></div>
+                        <div class="metric-value">${(precision['precision@10'] * 100).toFixed(1)}%</div>
+                        <div class="metric-label">Top 10 Precision</div>
+                        <div class="metric-description">Relevant results in top 10</div>
+                    </div>
+                </div>
+                
+                <div class="performance-summary">
+                    <div class="summary-card">
+                        <h5>Performance Analysis</h5>
+                        <div class="performance-text">
+                            ${precision['precision@1'] >= 0.9 ? 
+                                "<strong>Excellent!</strong> Your search system delivers highly accurate results." :
+                                precision['precision@1'] >= 0.7 ? 
+                                "<strong>Very Good!</strong> Strong search accuracy with room for improvement." :
+                                "<strong>Good baseline.</strong> Consider adding more training data for better accuracy."
+                            }
+                        </div>
+                        <div class="benchmark-note">
+                            <small>Industry benchmark: P@1 > 70% is considered good, P@1 > 85% is excellent</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="evaluation-samples">
+                    <h5>📋 Sample Results (First ${Math.min(5, data.evaluation_details.length)})</h5>
+                    <div class="samples-grid">
+                        ${data.evaluation_details.slice(0, 5).map(detail => `
+                            <div class="sample-item">
+                                <div class="sample-filename">📁 ${detail.filename}</div>
+                                <div class="sample-category">Category: <span class="category-tag">${detail.true_category}</span></div>
+                                <div class="sample-scores">
+                                    <span class="score-badge ${detail.precision_scores['p@1'] === 1 ? 'perfect' : 'partial'}">
+                                        P@1: ${(detail.precision_scores['p@1'] * 100).toFixed(0)}%
+                                    </span>
+                                    <span class="score-badge ${detail.precision_scores['p@5'] >= 0.8 ? 'excellent' : detail.precision_scores['p@5'] >= 0.6 ? 'good' : 'fair'}">
+                                        P@5: ${(detail.precision_scores['p@5'] * 100).toFixed(0)}%
+                                    </span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        elements.evaluationResults.innerHTML = resultsHTML;
+        elements.evaluationResults.style.display = 'block';
+    }
+};
+
+//ai processing management
+const aiProcessing = {
+    init: () => {
+        //initialize AI processing controls
+        const startBtn = document.getElementById('startAiProcessing');
+        const cancelBtn = document.getElementById('cancelAiProcessing');
+        const refreshBtn = document.getElementById('refreshProcessingStatus');
+        
+        if (startBtn) {
+            startBtn.addEventListener('click', aiProcessing.startProcessing);
+        }
+        
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', aiProcessing.cancelProcessing);
+        }
+        
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', aiProcessing.refreshStatus);
+        }
+        
+        //initial status refresh
+        aiProcessing.refreshStatus();
+    },
+    
+    refreshStatus: async () => {
+        try {
+            const response = await fetch('http://localhost:5000/api/batch/status');
+            const data = await response.json();
+            
+            if (response.ok) {
+                aiProcessing.displayStatus(data);
+            } else {
+                console.error('Failed to fetch processing status:', data);
+            }
+        } catch (error) {
+            console.error('Error fetching processing status:', error);
+        }
+    },
+    
+    displayStatus: (data) => {
+        const statusContainer = document.getElementById('processingStatus');
+        if (!statusContainer) return;
+        
+        const { total_images, captions, classifications, colors } = data;
+        
+        if (total_images === 0) {
+            statusContainer.innerHTML = `
+                <div class="status-message">
+                    <i class="fas fa-info-circle"></i>
+                    <p>No images found. Upload some images first to enable AI processing.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        const statusHTML = `
+            <div class="batch-status-overview">
+                <div class="status-card captions">
+                    <h5><i class="fas fa-comment-alt"></i> Captions</h5>
+                    <div class="status-number">${captions.processed}/${total_images}</div>
+                    <div class="status-progress">
+                        <div class="status-fill" style="width: ${captions.percentage}%"></div>
+                    </div>
+                    <small>${captions.percentage.toFixed(1)}% complete</small>
+                    ${captions.remaining > 0 ? `<small>${captions.remaining} remaining</small>` : ''}
+                </div>
+                
+                <div class="status-card classifications">
+                    <h5><i class="fas fa-tags"></i> Classifications</h5>
+                    <div class="status-number">${classifications.processed}/${total_images}</div>
+                    <div class="status-progress">
+                        <div class="status-fill" style="width: ${classifications.percentage}%"></div>
+                    </div>
+                    <small>${classifications.percentage.toFixed(1)}% complete</small>
+                    ${classifications.remaining > 0 ? `<small>${classifications.remaining} remaining</small>` : ''}
+                </div>
+                
+                <div class="status-card colors">
+                    <h5><i class="fas fa-palette"></i> Colors</h5>
+                    <div class="status-number">${colors.processed}/${total_images}</div>
+                    <div class="status-progress">
+                        <div class="status-fill" style="width: ${colors.percentage}%"></div>
+                    </div>
+                    <small>${colors.percentage.toFixed(1)}% complete</small>
+                    ${colors.remaining > 0 ? `<small>${colors.remaining} remaining</small>` : ''}
+                </div>
+            </div>
+        `;
+        
+        statusContainer.innerHTML = statusHTML;
+    },
+    
+    startProcessing: async () => {
+        const startBtn = document.getElementById('startAiProcessing');
+        const batchSize = document.getElementById('processingBatchSize').value;
+        const forceReprocess = document.getElementById('forceReprocess').checked;
+        
+        //get selected features
+        const features = [];
+        if (document.getElementById('processCaptions').checked) features.push('captions');
+        if (document.getElementById('processClassifications').checked) features.push('classifications');
+        if (document.getElementById('processColors').checked) features.push('colors');
+        
+        if (features.length === 0) {
+            toast.show('Please select at least one feature to process', 'warning');
+            return;
+        }
+        
+        //reset cancellation flag and show cancel button
+        AppState.cancelProcessing = false;
+        aiProcessing.showCancelButton(true);
+        
+        //disable start button and show processing state
+        startBtn.disabled = true;
+        startBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+        
+        try {
+            const response = await fetch('http://localhost:5000/api/batch/process', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    features: features,
+                    limit: parseInt(batchSize),
+                    force: forceReprocess
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (response.ok) {
+                const { processed, errors, features_processed } = result.results;
+                const featuresText = features_processed.join(', ');
+                
+                if (processed > 0) {
+                    toast.show(`Successfully processed ${processed} images (${featuresText})`, 'success');
+                } else {
+                    toast.show('No images needed processing', 'info');
+                }
+                
+                if (errors > 0) {
+                    toast.show(`${errors} images had processing errors`, 'warning');
+                }
+                
+                // refresh status after processing
+                setTimeout(() => aiProcessing.refreshStatus(), 1000);
+            } else {
+                toast.show(`Processing failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('AI Processing error:', error);
+            toast.show('Processing failed: Network error', 'error');
+        } finally {
+            //re-enable button and hide cancel button
+            startBtn.disabled = false;
+            startBtn.innerHTML = '<i class="fas fa-brain"></i> Start AI Processing';
+            aiProcessing.showCancelButton(false);
+        }
+    },
+    
+    cancelProcessing: async () => {
+        try {
+            AppState.cancelProcessing = true;
+            
+            const response = await fetch('http://localhost:5000/api/batch/cancel', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    process_type: 'batch_processing'
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (response.ok) {
+                toast.show('Processing will stop after current item completes', 'info');
+                console.log('Processing cancellation requested');
+            } else {
+                toast.show(`Cancellation failed: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Cancel request error:', error);
+            toast.show('Cancellation request failed', 'error');
+        }
+    },
+    
+    showCancelButton: (show = true) => {
+        const cancelBtn = document.getElementById('cancelAiProcessing');
+        const startBtn = document.getElementById('startAiProcessing');
+        
+        if (cancelBtn && startBtn) {
+            if (show) {
+                cancelBtn.style.display = 'inline-block';
+            } else {
+                cancelBtn.style.display = 'none';
+            }
+        }
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     //initialize modules
     navigation.init();
@@ -2476,11 +3487,15 @@ document.addEventListener('DOMContentLoaded', () => {
     search.init();
     searchTabs.init();
     textSearch.init();
+    captionSearch.init();
     colourSearch.init();
     classification.init();
     analytics.init();
     captions.init();
     explanations.init();
+    gallery.init();
+    stats.init();
+    precisionEvaluation.init();
     
     //initial state
     navigation.showSection('search');
