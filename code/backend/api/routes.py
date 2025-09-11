@@ -203,7 +203,7 @@ def upload_image():
             #continue processing - don't fail the upload
         
         #step 4.5 analyze colours (skip in simple mode)
-        if not simple_mode:
+        #if not simple_mode:
             try:
                 print(f"[INFO] analyzing colours for: {filename}")
                 analyzer = get_colour_analyzer()
@@ -282,7 +282,7 @@ def batch_process_ai():
     #process ai features for images that haven't been processed yet
     try:
         data = request.get_json() or {}
-        features = data.get('features', ['captions', 'classifications', 'colors'])  #default to all
+        features = data.get('features', ['captions', 'classifications', 'colors'])  #default to captions and classifications only
         limit = data.get('limit', 50)  #process in batches
         force = data.get('force', False)  #reprocess existing data
         
