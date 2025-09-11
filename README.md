@@ -52,8 +52,11 @@ cd code
 # Windows: venv\Scripts\activate
 # macOS/Linux: source venv/bin/activate
 
-# Start the backend server
+# Initialize the database (first time only)
 cd backend
+python models/db.py
+
+# Start the backend server
 python app.py
 ```
 
