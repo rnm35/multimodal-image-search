@@ -7,4 +7,3 @@ __pycache__/
 code/data/image_metadata.db
 code/data/faiss_index/
 ~WRL*.tmp
-docs/

@@ -18,7 +18,7 @@ FRONTEND_URL = f"http://localhost:{FRONTEND_PORT}"
 def check_dependencies():
     print("Checking dependencies...")
     
-    required_modules = ['flask', 'flask_cors', 'torch', 'torchvision', 'faiss', 'numpy', 'sqlite3']
+    required_modules = ['flask', 'flask_cors', 'torch', 'torchvision', 'faiss', 'numpy', 'sqlite3', 'webcolors', 'transformers', 'clip']
     missing_modules = []
     
     for module in required_modules:
@@ -43,7 +43,7 @@ def check_dependencies():
 def check_data():
     print("Checking data files...")
     
-    data_dir = Path("code/data")
+    data_dir = Path("data")
     if not data_dir.exists():
         print(f"Data directory not found: {data_dir}")
         return False
@@ -79,7 +79,7 @@ def start_backend():
     print("Starting backend server...")
     
     #change to backend directory
-    backend_dir = os.path.join(os.getcwd(), "code", "backend")
+    backend_dir = os.path.join(os.getcwd(), "backend")
     
     try:
         #;start flask
@@ -138,7 +138,7 @@ def start_frontend():
 def rebuild_index():
     print("Checking FAISS index...")
     
-    backend_dir = os.path.join(os.getcwd(), "code", "backend")
+    backend_dir = os.path.join(os.getcwd(), "backend")
     
     try:
         result = subprocess.run(
@@ -201,7 +201,14 @@ def main():
     print(f"Frontend: {FRONTEND_URL}")
     print(f"Backend:  {BACKEND_URL}")
     print(f"API Test: {BACKEND_URL}/api/ping")
-    print("Press Ctrl+C to stop all servers")
+    print("\nFeatures Available:")
+    print("  • Image similarity search (ResNet50)")
+    print("  • AI captioning (BLIP)")
+    print("  • Image classification (CLIP)")
+    print("  • Text-to-image search")
+    print("  • Colour-based filtering")
+    print("  • Visual explanations (Grad-CAM)")
+    print("\nPress Ctrl+C to stop all servers")
     print("=" * 50)
     
     try:
