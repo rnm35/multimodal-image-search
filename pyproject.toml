@@ -1,0 +1,80 @@
+[project]
+name = "imgsearch"
+version = "0.1.0"
+description = "Multimodal image search: image, text and colour queries over a FAISS index"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "numpy==2.5.5",
+    "pillow==13.0.0",
+    "faiss-cpu==1.16.0",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "open-clip-torch==4.2.2",
+    "fastapi==0.165.0",
+    "uvicorn==0.54.0",
+    "python-multipart==0.0.34",
+    "pydantic-settings==2.16.3",
+]
+
+[project.scripts]
+imgsearch = "imgsearch.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "httpx==0.28.1",
+    "ruff==0.17.6",
+    "pyright==1.1.414",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/imgsearch", "apps"]
+
+[tool.uv]
+# Only resolve releases that have been public for a while (supply-chain hygiene).
+exclude-newer = "2026-11-24T00:00:00Z"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "apps", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "SIM", "RUF", "PT", "C4", "PTH", "T20"]
+ignore = []
+
+[tool.ruff.lint.isort]
+known-first-party = ["imgsearch", "apps"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S311"]
+"tools/**" = ["T20", "S", "E402", "PTH", "N", "E501", "SIM"]
+"src/imgsearch/cli.py" = ["T201"]  # a CLI prints
+
+[tool.pyright]
+include = ["src", "apps", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+# torch, torchvision, faiss and open_clip ship no (or partial) type information.
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m 'not models'"
+markers = ["models: downloads and runs the real ML models (slow; run with -m models)"]

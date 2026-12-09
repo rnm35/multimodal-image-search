@@ -1,0 +1,177 @@
+"""Image metadata in SQLite, keyed by the same stable integer IDs as the vector index.
+
+Images are deduplicated by the SHA-256 of their bytes, so re-ingesting a folder, or two
+files whose names differ only in zero-padding (`139.jpg` vs `000000000139.jpg`), never
+creates two records for the same picture or one record for two pictures.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS images (
+    id          INTEGER PRIMARY KEY,
+    sha256      TEXT    NOT NULL UNIQUE,
+    filename    TEXT    NOT NULL,
+    width       INTEGER NOT NULL CHECK (width > 0),
+    height      INTEGER NOT NULL CHECK (height > 0),
+    colours     TEXT    NOT NULL DEFAULT '{}',
+    caption     TEXT,
+    licence     TEXT,
+    author      TEXT,
+    source_url  TEXT,
+    created_at  TEXT    NOT NULL
+);
+"""
+
+
+@dataclass(frozen=True)
+class ImageRecord:
+    id: int
+    sha256: str
+    filename: str
+    width: int
+    height: int
+    colours: dict[str, float] = field(default_factory=dict[str, float])
+    caption: str | None = None
+    licence: str | None = None
+    author: str | None = None
+    source_url: str | None = None
+
+
+@dataclass(frozen=True)
+class NewImage:
+    sha256: str
+    filename: str
+    width: int
+    height: int
+    colours: dict[str, float]
+    caption: str | None = None
+    licence: str | None = None
+    author: str | None = None
+    source_url: str | None = None
+
+
+_COLUMNS = "id, sha256, filename, width, height, colours, caption, licence, author, source_url"
+
+
+def _row_to_record(row: sqlite3.Row) -> ImageRecord:
+    return ImageRecord(
+        id=row["id"],
+        sha256=row["sha256"],
+        filename=row["filename"],
+        width=row["width"],
+        height=row["height"],
+        colours=json.loads(row["colours"]),
+        caption=row["caption"],
+        licence=row["licence"],
+        author=row["author"],
+        source_url=row["source_url"],
+    )
+
+
+class MetadataStore:
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
+        """`read_only` opens an existing database without ever writing to it (the API
+        runs on a read-only filesystem in Lambda)."""
+        self.path = path
+        self.read_only = read_only
+        if read_only:
+            if not path.is_file():
+                raise FileNotFoundError(f"metadata database not found: {path}")
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(SCHEMA)
+
+    @contextmanager
+    def _connect(self) -> Generator[sqlite3.Connection]:
+        # One short-lived connection per operation: safe to call from request threads.
+        if self.read_only:
+            uri = f"{self.path.resolve().as_uri()}?mode=ro&immutable=1"
+            conn = sqlite3.connect(uri, uri=True)
+        else:
+            conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def add(self, image: NewImage) -> tuple[int, bool]:
+        """Insert `image`; return (id, created). An image already stored (same SHA-256)
+        returns its existing id with created=False."""
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM images WHERE sha256 = ?", (image.sha256,)
+            ).fetchone()
+            if existing is not None:
+                return int(existing["id"]), False
+            cursor = conn.execute(
+                "INSERT INTO images (sha256, filename, width, height, colours, caption, licence,"
+                " author, source_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    image.sha256,
+                    image.filename,
+                    image.width,
+                    image.height,
+                    json.dumps(image.colours),
+                    image.caption,
+                    image.licence,
+                    image.author,
+                    image.source_url,
+                    datetime.now(UTC).isoformat(timespec="seconds"),
+                ),
+            )
+            if cursor.lastrowid is None:  # pragma: no cover - sqlite always sets it on INSERT
+                raise RuntimeError("insert did not return a row id")
+            return int(cursor.lastrowid), True
+
+    def find_by_sha256(self, sha256: str) -> int | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT id FROM images WHERE sha256 = ?", (sha256,)).fetchone()
+        return None if row is None else int(row["id"])
+
+    def get(self, id_: int) -> ImageRecord | None:
+        return self.get_many([id_])[0]
+
+    def get_many(self, ids: Sequence[int]) -> list[ImageRecord | None]:
+        """Records in the same order as `ids`; None where an id is unknown."""
+        if not ids:
+            return []
+        wanted = [int(i) for i in ids]
+        placeholders = ",".join("?" * len(set(wanted)))
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {_COLUMNS} FROM images WHERE id IN ({placeholders})",  # noqa: S608 - placeholders only
+                sorted(set(wanted)),
+            ).fetchall()
+        by_id = {int(r["id"]): _row_to_record(r) for r in rows}
+        return [by_id.get(i) for i in wanted]
+
+    def count(self) -> int:
+        with self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM images").fetchone()[0])
+
+    def all_ids(self) -> list[int]:
+        with self._connect() as conn:
+            return [int(r[0]) for r in conn.execute("SELECT id FROM images ORDER BY id")]
+
+    def ids_with_colour(self, colour: str, min_fraction: float, limit: int) -> list[int]:
+        """IDs whose dominant colours include `colour` at >= `min_fraction`, ordered by
+        that fraction (highest first), then id."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT images.id FROM images, json_each(images.colours) AS c"
+                " WHERE c.key = ? AND c.value >= ? ORDER BY c.value DESC, images.id LIMIT ?",
+                (colour, min_fraction, limit),
+            ).fetchall()
+        return [int(r[0]) for r in rows]

@@ -1,0 +1,72 @@
+name: deploy-spike
+
+# Manual only: builds the API image, pushes it to ECR and points the spike Lambda at it.
+# Needs repository variables AWS_DEPLOY_ROLE_ARN, TF_STATE_BUCKET and CORPUS_S3_URI
+# (outputs of infra/bootstrap, and where the built corpus was uploaded).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC: short-lived AWS credentials, no stored keys
+
+concurrency:
+  group: deploy-spike
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 45
+    env:
+      AWS_REGION: eu-west-2
+      TF_DIR: infra/spike
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform init
+        run: terraform -chdir=$TF_DIR init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+
+      - name: Ensure ECR repository
+        id: ecr
+        run: |
+          terraform -chdir=$TF_DIR apply -input=false -auto-approve -target=aws_ecr_repository.api -target=aws_ecr_lifecycle_policy.api
+          echo "repo=$(terraform -chdir=$TF_DIR output -raw ecr_repository_url)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch corpus
+        run: aws s3 sync "${{ vars.CORPUS_S3_URI }}" data/ --only-show-errors
+
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          push: true
+          provenance: false # Lambda rejects multi-manifest image indexes
+          tags: ${{ steps.ecr.outputs.repo }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy
+        run: terraform -chdir=$TF_DIR apply -input=false -auto-approve -var="image_tag=${{ github.sha }}"
+
+      - name: Smoke test and cold start
+        run: |
+          url=$(terraform -chdir=$TF_DIR output -raw function_url)
+          curl -fsS -o /dev/null -w "healthz (cold): %{time_total}s\n" --max-time 60 "${url}healthz"
+          curl -fsS -o /dev/null -w "healthz (warm): %{time_total}s\n" "${url}healthz"
+          curl -fsS -w "\ntext search: %{time_total}s\n" "${url}api/v1/search/text?q=a%20dog&k=3"
+          size=$(aws ecr describe-images --repository-name imgsearch-api \
+            --image-ids imageTag=${{ github.sha }} \
+            --query 'imageDetails[0].imageSizeInBytes' --output text)
+          echo "image size (compressed): $((size / 1000000)) MB"

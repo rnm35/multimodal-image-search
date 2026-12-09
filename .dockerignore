@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!src/**
+!apps/**
+!data/metadata.sqlite
+!data/indexes/**
+!data/thumbs/**
+**/__pycache__

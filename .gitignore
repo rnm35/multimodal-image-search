@@ -1,9 +1,30 @@
-code/venv/
-__pycache__/   
-*pyc
-*.pyo
-*.pyd
-*.jpg
-code/data/image_metadata.db
-code/data/faiss_index/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Corpus, indexes and model artefacts (built locally / in AWS, never committed)
+data/
+*.faiss
+*.sqlite
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.lock.hcl.bak
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
 ~WRL*.tmp
+.env

@@ -1,0 +1,119 @@
+# Phase 1 deploy spike: the API container on Lambda behind a Function URL. Throwaway by
+# design; it exists to measure cold start, image size and the 6 MB body limit before
+# Phase 6 builds the real stack (CloudFront, S3, DynamoDB, custom domain).
+
+terraform {
+  required_version = ">= 1.10"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+  }
+  # bucket is passed at init: terraform init -backend-config="bucket=<state_bucket>"
+  backend "s3" {
+    key          = "spike/terraform.tfstate"
+    region       = "eu-west-2"
+    use_lockfile = true
+    encrypt      = true
+  }
+}
+
+variable "region" {
+  type    = string
+  default = "eu-west-2"
+}
+
+variable "project" {
+  type    = string
+  default = "imgsearch"
+}
+
+variable "image_tag" {
+  description = "Tag of the API image in ECR; empty creates only the repository"
+  type        = string
+  default     = ""
+}
+
+variable "memory_mb" {
+  type    = number
+  default = 3008
+}
+
+provider "aws" {
+  region = var.region
+  default_tags { tags = { project = var.project, managed_by = "terraform", stack = "spike" } }
+}
+
+resource "aws_ecr_repository" "api" {
+  name                 = "${var.project}-api"
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
+  image_scanning_configuration { scan_on_push = true }
+}
+
+resource "aws_ecr_lifecycle_policy" "api" {
+  repository = aws_ecr_repository.api.name
+  policy = jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "keep the last 5 images"
+      selection    = { tagStatus = "any", countType = "imageCountMoreThan", countNumber = 5 }
+      action       = { type = "expire" }
+    }]
+  })
+}
+
+data "aws_iam_policy_document" "lambda_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "exec" {
+  name               = "${var.project}-api-exec"
+  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "logs" {
+  role       = aws_iam_role.exec.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${var.project}-api"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "api" {
+  count         = var.image_tag == "" ? 0 : 1
+  function_name = "${var.project}-api"
+  role          = aws_iam_role.exec.arn
+  package_type  = "Image"
+  image_uri     = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
+  architectures = ["x86_64"]
+  memory_size   = var.memory_mb
+  timeout       = 30
+  # Caps spend if the public URL is abused; the spike needs no more.
+  reserved_concurrent_executions = 2
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.api.name
+  }
+  depends_on = [aws_iam_role_policy_attachment.logs]
+}
+
+resource "aws_lambda_function_url" "api" {
+  count              = var.image_tag == "" ? 0 : 1
+  function_name      = aws_lambda_function.api[0].function_name
+  authorization_type = "NONE"
+}
+
+output "ecr_repository_url" {
+  value = aws_ecr_repository.api.repository_url
+}
+
+output "function_url" {
+  value = var.image_tag == "" ? null : aws_lambda_function_url.api[0].function_url
+}
