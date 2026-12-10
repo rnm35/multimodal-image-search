@@ -1,0 +1,32 @@
+name: image
+
+# Manual only: builds the API image (no corpus) and keeps it for a day as a tarball.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          provenance: false # Lambda rejects multi-manifest image indexes
+          tags: imgsearch-api:${{ github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: gzip -1 "$RUNNER_TEMP/image.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 1
+          compression-level: 0

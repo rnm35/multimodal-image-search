@@ -2,8 +2,9 @@
 # The AWS Lambda Web Adapter forwards Lambda invocations to the ASGI server as plain
 # HTTP, so the same image runs on Lambda, in `docker run`, or on any container host.
 #
-# Build context is the repository root, with the corpus already in ./data
-# (CI syncs it from S3 first):  docker build -f docker/api.Dockerfile .
+# Build context is the repository root:  docker build -f docker/api.Dockerfile .
+# The corpus is not in the image: mount it at /app/data, or add it as a layer
+# (scripts/corpus_layer.py + `crane append`) before deploying.
 
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS base
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/uv
@@ -30,7 +31,6 @@ COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt
 RUN useradd --system --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=models /opt/models/siglip2-vit-b-16-vocab8 /opt/models/siglip2-vit-b-16-vocab8
-COPY data /app/data
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=1 IMGSEARCH_MODELS_DIR=/opt/models \

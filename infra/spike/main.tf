@@ -7,18 +7,12 @@ terraform {
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 6.0" }
   }
-  # bucket is passed at init: terraform init -backend-config="bucket=<state_bucket>"
-  backend "s3" {
-    key          = "spike/terraform.tfstate"
-    region       = "eu-west-2"
-    use_lockfile = true
-    encrypt      = true
-  }
+  # Local state on purpose: the spike is applied from one machine and destroyed afterwards.
 }
 
 variable "region" {
   type    = string
-  default = "eu-west-2"
+  default = "eu-north-1"
 }
 
 variable "project" {
@@ -35,6 +29,11 @@ variable "image_tag" {
 variable "memory_mb" {
   type    = number
   default = 3008
+}
+
+variable "reserved_concurrency" {
+  type    = number
+  default = 2
 }
 
 provider "aws" {
@@ -95,8 +94,9 @@ resource "aws_lambda_function" "api" {
   architectures = ["x86_64"]
   memory_size   = var.memory_mb
   timeout       = 30
-  # Caps spend if the public URL is abused; the spike needs no more.
-  reserved_concurrent_executions = 2
+  # Caps spend if the public URL is abused. New accounts may be too small to reserve any
+  # (their whole account limit then acts as the cap): pass -1 there.
+  reserved_concurrent_executions = var.reserved_concurrency
   logging_config {
     log_format = "Text"
     log_group  = aws_cloudwatch_log_group.api.name
@@ -108,6 +108,25 @@ resource "aws_lambda_function_url" "api" {
   count              = var.image_tag == "" ? 0 : 1
   function_name      = aws_lambda_function.api[0].function_name
   authorization_type = "NONE"
+}
+
+# A public URL needs both permissions (required for function URLs since October 2025).
+resource "aws_lambda_permission" "url" {
+  count                  = var.image_tag == "" ? 0 : 1
+  statement_id           = "public-url"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.api[0].function_name
+  principal              = "*"
+  function_url_auth_type = "NONE"
+}
+
+resource "aws_lambda_permission" "invoke_via_url" {
+  count                    = var.image_tag == "" ? 0 : 1
+  statement_id             = "public-url-invoke"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.api[0].function_name
+  principal                = "*"
+  invoked_via_function_url = true
 }
 
 output "ecr_repository_url" {
