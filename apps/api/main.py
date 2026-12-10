@@ -24,7 +24,13 @@ from imgsearch.colours import COLOUR_NAMES
 from imgsearch.config import Settings, make_encoders
 from imgsearch.corpus import CorpusPaths
 from imgsearch.images import ImageError, ImageLimits, load_image
-from imgsearch.search import MAX_K, SearchResult, SearchService, UnknownColourError
+from imgsearch.search import (
+    DEFAULT_TEXT_WEIGHT,
+    MAX_K,
+    SearchResult,
+    SearchService,
+    UnknownColourError,
+)
 
 log = logging.getLogger("imgsearch.api")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -223,6 +229,23 @@ def create_app(
         data = await image.read(settings.max_upload_bytes + 1)
         decoded = load_image(data, limits)
         return _to_response(service(request).search_by_image(decoded, k=k, colour=colour))
+
+    @app.post("/api/v1/search/combined")
+    async def search_combined(
+        request: Request,
+        image: Annotated[UploadFile, File()],
+        q: Annotated[str, Form(min_length=1, max_length=300)],
+        text_weight: Annotated[float, Form(ge=0, le=1)] = DEFAULT_TEXT_WEIGHT,
+        k: Annotated[int, Form(ge=1, le=MAX_K)] = 12,
+        colour: Annotated[Colour | None, Form()] = None,
+    ) -> SearchResponse:
+        data = await image.read(settings.max_upload_bytes + 1)
+        decoded = load_image(data, limits)
+        return _to_response(
+            service(request).search_combined(
+                decoded, q.strip(), k=k, colour=colour, text_weight=text_weight
+            )
+        )
 
     @app.get("/api/v1/search/colour")
     def search_colour(request: Request, colour: Colour, k: K = 12) -> SearchResponse:

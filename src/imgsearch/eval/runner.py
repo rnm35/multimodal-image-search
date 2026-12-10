@@ -65,7 +65,7 @@ class EncoderSpec:
 
 
 ENCODERS: dict[str, EncoderSpec] = {
-    "resnet50": EncoderSpec("resnet50", "ip", "ResNet-50 avgpool, L2-normalised (serving)"),
+    "resnet50": EncoderSpec("resnet50", "ip", "ResNet-50 avgpool, L2-normalised"),
     "resnet50-raw": EncoderSpec(
         "resnet50-raw", "l2", "ResNet-50 avgpool, unnormalised, L2 distance"
     ),
@@ -73,10 +73,23 @@ ENCODERS: dict[str, EncoderSpec] = {
         "resnet50-msc", "l2", "MSc pipeline: unfiltered resize + JPEG, unnormalised, L2 distance"
     ),
     "clip-vit-b-32-openai": EncoderSpec(
-        "clip-vit-b-32-openai", "ip", "CLIP ViT-B/32, OpenAI weights, QuickGELU (serving)"
+        "clip-vit-b-32-openai", "ip", "CLIP ViT-B/32, OpenAI weights, QuickGELU"
     ),
     "clip-vit-b-32-openai-gelu": EncoderSpec(
         "clip-vit-b-32-openai-gelu", "ip", "CLIP ViT-B/32, OpenAI weights, wrong (GELU) activation"
+    ),
+    "clip-vit-b-16-openai": EncoderSpec(
+        "clip-vit-b-16-openai", "ip", "CLIP ViT-B/16, OpenAI weights, QuickGELU"
+    ),
+    "siglip2-vit-b-16": EncoderSpec("siglip2-vit-b-16", "ip", "SigLIP 2 ViT-B/16, 224 px"),
+    "siglip2-vit-b-16-onnx": EncoderSpec(
+        "siglip2-vit-b-16-onnx", "ip", "SigLIP 2 ViT-B/16, 224 px, ONNX Runtime"
+    ),
+    "siglip2-vit-b-16-vocab8": EncoderSpec(
+        "siglip2-vit-b-16-vocab8", "ip", "SigLIP 2 ViT-B/16, 224 px, ONNX Runtime, int8 vocabulary"
+    ),
+    "dinov2-vit-b-14": EncoderSpec(
+        "dinov2-vit-b-14", "ip", "DINOv2 ViT-B/14, CLS token, 224 px (image only)"
     ),
 }
 
@@ -94,6 +107,22 @@ def make_encoder(name: str, device: str = "cpu") -> ImageEncoder:
         return ClipEncoder(
             "ViT-B-32", "openai", device=device, quick_gelu=not name.endswith("gelu")
         )
+    if name == "clip-vit-b-16-openai":
+        from ..encoders.clip import CLIP_B16_WEIGHTS, ClipEncoder
+
+        return ClipEncoder("ViT-B-16", "openai", device=device, weights=CLIP_B16_WEIGHTS)
+    if name == "siglip2-vit-b-16":
+        from ..encoders.siglip import Siglip2Encoder
+
+        return Siglip2Encoder(device=device)
+    if name in {"siglip2-vit-b-16-onnx", "siglip2-vit-b-16-vocab8"}:
+        from ..encoders.siglip_onnx import Siglip2OnnxEncoder
+
+        return Siglip2OnnxEncoder(Path("data/models") / name.removesuffix("-onnx"), name=name)
+    if name == "dinov2-vit-b-14":
+        from ..encoders.dinov2 import DinoV2Encoder
+
+        return DinoV2Encoder(device=device)
     raise ValueError(f"unknown encoder {name!r}; choose from {sorted(ENCODERS)}")
 
 
@@ -266,7 +295,15 @@ def environment() -> dict[str, str]:
         "platform": platform.platform(),
         "cpu": platform.processor(),
     }
-    for pkg in ("numpy", "faiss-cpu", "torch", "torchvision", "open-clip-torch", "pillow"):
+    for pkg in (
+        "numpy",
+        "faiss-cpu",
+        "torch",
+        "torchvision",
+        "open-clip-torch",
+        "onnxruntime",
+        "pillow",
+    ):
         try:
             env[pkg] = importlib.metadata.version(pkg)
         except importlib.metadata.PackageNotFoundError:
@@ -351,6 +388,63 @@ def run_benchmark(
         "index": {"kind": "faiss-flat", "metric": spec.metric, "exact": True},
         "results": results,
         "timings": {k: round(v, 2) for k, v in timings.items()},
+        "git": git_state(repo),
+        "environment": environment(),
+    }
+    path = write_record(results_dir, record)
+    log(f"  -> {path.name}: {json.dumps(results)}")
+    return path
+
+
+def run_composed(
+    encoder_name: str,
+    *,
+    data_root: Path,
+    results_dir: Path,
+    cache_dir: Path,
+    repo: Path,
+    device: str = "cpu",
+    log: Log = _stderr,
+) -> Path:
+    """Evaluate combined image + text queries (see `composed.py`) and write the record."""
+    from .composed import ComposedVectors, composed_queries, evaluate_composed
+
+    spec = ENCODERS[encoder_name]
+    enc = make_encoder(encoder_name, device)
+    if not isinstance(enc, TextEncoder):
+        raise ValueError(f"{enc.name} cannot encode text")
+    created = datetime.now(UTC)
+    ds = load_coco5k(data_root / "coco5k")
+    queries = composed_queries(ds)
+    images, _ = encode_images(
+        enc, [(p, None) for p in ds.images], cache_dir / "coco5k", "images", log=log
+    )
+
+    def texts(values: set[str]) -> dict[str, npt.NDArray[np.float32]]:
+        ordered = sorted(values)
+        return dict(zip(ordered, enc.encode_texts(ordered), strict=True))
+
+    vectors = ComposedVectors(
+        images, texts({q.setting for q in queries}), texts({q.described for q in queries})
+    )
+    results, weight, sweep = evaluate_composed(queries, vectors)
+    record: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "run_id": f"{created:%Y%m%dT%H%M%SZ}-coco5k-composed-{enc.name}",
+        "created": created.isoformat(timespec="seconds"),
+        "dataset": "coco5k-composed",
+        "protocol": f"photo + short text, relevance from captions, text weight {weight} "
+        "chosen on the dev half and scored on the test half",
+        "sizes": {
+            "images": len(ds.images),
+            "dev queries": sum(q.split == "dev" for q in queries),
+            "test queries": sum(q.split == "test" for q in queries),
+        },
+        "encoder": {"name": enc.name, "dim": enc.dim, "description": spec.description},
+        "index": {"kind": "faiss-flat", "metric": spec.metric, "exact": True},
+        "results": results,
+        "text_weight": weight,
+        "dev_map_by_text_weight": sweep,
         "git": git_state(repo),
         "environment": environment(),
     }

@@ -30,7 +30,7 @@ jobs:
         run: uv run pytest --cov=imgsearch --cov=apps --cov-report=term
 
   model-tests:
-    # Real ResNet-50 and CLIP weights (~450 MB), cached between runs.
+    # Real model weights (~3 GB), cached between runs.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

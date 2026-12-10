@@ -14,16 +14,26 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="IMGSEARCH_", frozen=True)
 
     data_dir: Path = Path("data")
-    image_encoder: str = "resnet50"
-    text_encoder: str = "clip-vit-b-32-openai"
+    models_dir: Path = Path("data/models")
+    image_encoder: str = "siglip2-vit-b-16-vocab8"
+    text_encoder: str = "siglip2-vit-b-16-vocab8"
     max_upload_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
     max_image_pixels: int = Field(default=40_000_000, gt=0)
     cors_origins: list[str] = Field(default_factory=list[str])
     device: str = "cpu"
 
 
-def _make(name: str, device: str) -> ImageEncoder:
-    # Imports are local so that tests and tools that never load a model stay fast.
+def _make(name: str, settings: Settings) -> ImageEncoder:
+    # Imports are local so that serving with ONNX never imports (or needs) PyTorch.
+    device = settings.device
+    if name in {"siglip2-vit-b-16-onnx", "siglip2-vit-b-16-vocab8"}:
+        from .encoders.siglip_onnx import Siglip2OnnxEncoder
+
+        return Siglip2OnnxEncoder(settings.models_dir / name.removesuffix("-onnx"), name=name)
+    if name == "siglip2-vit-b-16":
+        from .encoders.siglip import Siglip2Encoder
+
+        return Siglip2Encoder(device=device)
     if name == "resnet50":
         from .encoders.resnet import ResNet50Encoder
 
@@ -39,11 +49,11 @@ def make_encoders(settings: Settings) -> tuple[ImageEncoder, TextEncoder]:
     """Build the image-search encoder and the text-search encoder. When both names are the
     same model, one instance serves both roles. The text encoder also encodes images (its
     index holds image vectors in the shared text-image space)."""
-    image = _make(settings.image_encoder, settings.device)
+    image = _make(settings.image_encoder, settings)
     text = (
         image
         if settings.text_encoder == settings.image_encoder
-        else _make(settings.text_encoder, settings.device)
+        else _make(settings.text_encoder, settings)
     )
     if not isinstance(text, TextEncoder):
         raise ValueError(f"encoder {settings.text_encoder!r} cannot encode text")

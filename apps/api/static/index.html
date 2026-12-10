@@ -26,13 +26,11 @@
 <body>
 <main>
   <h1>Image search <small style="color:var(--muted);font-weight:400">(temporary UI)</small></h1>
-  <form id="text-form">
-    <input id="q" type="text" placeholder="Describe an image, e.g. a dog on a beach" maxlength="300" required>
-    <button>Search text</button>
-  </form>
-  <form id="image-form">
-    <input id="file" type="file" accept="image/jpeg,image/png,image/webp" required>
-    <button>Search by image</button>
+  <form id="search-form">
+    <input id="q" type="text" aria-label="Describe an image" placeholder="Describe an image, e.g. a dog on a beach" maxlength="300">
+    <input id="file" type="file" aria-label="Photo to search with" accept="image/jpeg,image/png,image/webp">
+    <button>Search</button>
+    <label id="mix" hidden>photo <input id="weight" type="range" min="0" max="1" step="0.05" value="0.75" aria-label="Balance between photo and text"> text</label>
   </form>
   <form id="colour-form">
     <label for="colour">Colour</label>
@@ -77,18 +75,28 @@ async function run(promise) {
   } catch (e) { $("status").textContent = "Network error"; }
 }
 
-$("text-form").addEventListener("submit", (e) => {
+const hasPhoto = () => $("file").files.length > 0;
+const query = () => $("q").value.trim();
+const showMix = () => { $("mix").hidden = !(hasPhoto() && query()); };
+$("q").addEventListener("input", showMix);
+$("file").addEventListener("change", showMix);
+showMix();
+
+$("search-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const p = new URLSearchParams({ q: $("q").value, k: "24" });
-  if ($("colour").value) p.set("colour", $("colour").value);
-  run(fetch(`/api/v1/search/text?${p}`));
-});
-$("image-form").addEventListener("submit", (e) => {
-  e.preventDefault();
+  const colour = $("colour").value;
+  if (!hasPhoto()) {
+    if (!query()) { $("status").textContent = "Describe an image, choose a photo, or both"; return; }
+    const p = new URLSearchParams({ q: query(), k: "24" });
+    if (colour) p.set("colour", colour);
+    run(fetch(`/api/v1/search/text?${p}`));
+    return;
+  }
   const fd = new FormData();
   fd.set("image", $("file").files[0]); fd.set("k", "24");
-  if ($("colour").value) fd.set("colour", $("colour").value);
-  run(fetch("/api/v1/search/image", { method: "POST", body: fd }));
+  if (colour) fd.set("colour", colour);
+  if (query()) { fd.set("q", query()); fd.set("text_weight", $("weight").value); }
+  run(fetch(`/api/v1/search/${query() ? "combined" : "image"}`, { method: "POST", body: fd }));
 });
 $("browse").addEventListener("click", () => {
   if (!$("colour").value) { $("status").textContent = "Pick a colour first"; return; }

@@ -3,7 +3,8 @@ default. Run with: uv run pytest -m models"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -102,3 +103,79 @@ def test_msc_prepare_shrinks_without_smoothing() -> None:
     smooth = np.asarray(stripes.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
     assert out.shape == (224, 224)
     assert out.std() > 2 * smooth.std()
+
+
+@pytest.mark.parametrize("name", ["clip-vit-b-16-openai", "siglip2-vit-b-16"])
+def test_text_image_candidates_match_colours(name: str) -> None:
+    from imgsearch.encoders.base import TextEncoder
+    from imgsearch.eval.runner import make_encoder
+
+    encoder = make_encoder(name)
+    assert isinstance(encoder, TextEncoder)
+    assert encoder.name == name
+    images = encoder.encode_images([solid("red"), solid("blue"), solid("green")])
+    texts = encoder.encode_texts(["a red image", "a blue image", "a green image"])
+    assert images.shape == texts.shape == (3, encoder.dim)
+    np.testing.assert_allclose(np.linalg.norm(images, axis=1), 1.0, atol=1e-5)
+    assert (texts @ images.T).argmax(axis=1).tolist() == [0, 1, 2]
+
+
+def test_siglip_tokens_are_canonical_and_padded() -> None:
+    from imgsearch.encoders.siglip import SiglipTokenizer
+
+    tokens = np.asarray(SiglipTokenizer()(["A Dog, running!", "a dog running", "word " * 200]))
+    assert tokens.shape == (3, 64)
+    assert tokens[0].tolist() == tokens[1].tolist()
+    assert tokens[0][3:].tolist() == [1] + [0] * 60  # <eos>, then <pad>
+    assert tokens[2][-1] == 1
+
+
+def test_dinov2_shapes_and_self_similarity() -> None:
+    from imgsearch.encoders.dinov2 import DinoV2Encoder
+
+    vecs = DinoV2Encoder().encode_images(
+        [split("red", "blue"), split("red", "blue"), solid("green")]
+    )
+    assert vecs.shape == (3, 768)
+    np.testing.assert_allclose(vecs[0] @ vecs[1], 1.0, atol=1e-5)
+    assert vecs[0] @ vecs[2] < 0.99
+
+
+def test_onnx_preprocessing_matches_open_clip() -> None:
+    import open_clip
+
+    from imgsearch.encoders.siglip_onnx import preprocess
+
+    reference: Any = open_clip.image_transform(
+        (224, 224),
+        is_train=False,
+        mean=(0.5, 0.5, 0.5),
+        std=(0.5, 0.5, 0.5),
+        interpolation="bicubic",
+        resize_mode="squash",
+    )
+    noise = np.random.default_rng(0).integers(0, 255, (150, 400, 3), dtype=np.uint8)
+    for image in (Image.fromarray(noise), Image.fromarray(noise).resize((224, 224))):
+        np.testing.assert_allclose(preprocess(image), np.asarray(reference(image)), atol=1e-5)
+
+
+def test_onnx_export_matches_pytorch(tmp_path: Path) -> None:
+    from imgsearch.encoders.siglip import Siglip2Encoder
+    from imgsearch.encoders.siglip_onnx import Siglip2OnnxEncoder
+    from imgsearch.export import export_siglip2, shrink_vocabulary
+
+    full, small = tmp_path / "full", tmp_path / "small"
+    export_siglip2(full)
+    shrink_vocabulary(full, small)
+    noise = np.random.default_rng(0).integers(0, 255, (90, 160, 3), dtype=np.uint8)
+    images = [solid("red"), split("red", "blue"), Image.fromarray(noise)]
+    texts = ["a red image", "two dogs playing on a beach", "x"]
+
+    torch_encoder = Siglip2Encoder()
+    for folder, text_floor in ((full, 0.9999), (small, 0.98)):
+        onnx = Siglip2OnnxEncoder(folder)
+        image_cos = (torch_encoder.encode_images(images) * onnx.encode_images(images)).sum(axis=1)
+        text_cos = (torch_encoder.encode_texts(texts) * onnx.encode_texts(texts)).sum(axis=1)
+        assert image_cos.min() > 0.9999
+        assert text_cos.min() > text_floor
+        del onnx  # release the memory-mapped weights so Windows can delete tmp_path

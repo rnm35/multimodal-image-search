@@ -1,9 +1,9 @@
 # Multimodal Image Search
 
 Search a photo collection by example image, by natural-language description, or by
-dominant colour. Image-to-image search uses ResNet-50 features; text-to-image search uses
-CLIP ViT-B/32. Both run over exact FAISS inner-product indexes with stable ids, and colour
-filters are applied inside the index search, not after it.
+dominant colour. One SigLIP 2 ViT-B/16 model embeds both images and text, so both kinds of
+search share one exact FAISS inner-product index with stable ids. Colour filters are applied
+inside the index search, not after it.
 
 This is a rebuild of my MSc project (the original is kept at the git tag `msc-final`).
 The rebuild is going in phases: Phase 1 (this state) fixes correctness and security and
@@ -16,12 +16,13 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
 
 ```bash
 uv sync
+uv run imgsearch export-onnx                # once: download SigLIP 2 and convert it
 uv run imgsearch ingest path/to/images      # decode, dedupe, embed, thumbnail, index
 uv run imgsearch serve                      # http://127.0.0.1:8000  (API docs at /docs)
 ```
 
-The first ingest downloads the ResNet-50 and CLIP weights (~450 MB). Ingest can be
-resumed: re-running it skips images already indexed and backfills any missing vectors.
+`export-onnx` downloads the SigLIP 2 weights (~1.5 GB, pinned by SHA-256). Searches then run on
+ONNX Runtime, without PyTorch. Ingest can be resumed: re-running it skips images already indexed and backfills any missing vectors.
 
 ## API
 
@@ -29,6 +30,7 @@ resumed: re-running it skips images already indexed and backfills any missing ve
 |---|---|---|
 | `POST` | `/api/v1/search/image` | multipart `image` (JPEG/PNG/WebP), optional `k`, `colour` |
 | `GET` | `/api/v1/search/text?q=&k=&colour=` | text-to-image search |
+| `POST` | `/api/v1/search/combined` | photo plus text ("like this, but on a beach"): `image`, `q`, optional `text_weight`, `k`, `colour` |
 | `GET` | `/api/v1/search/colour?colour=&k=` | browse by dominant colour |
 | `GET` | `/api/v1/images/{id}` | one image's metadata |
 | `GET` | `/healthz`, `/readyz` | liveness, readiness (corpus size, encoder names) |
@@ -59,7 +61,7 @@ Unexpected errors return a generic 500 and are logged with the request id
 uv run ruff check . && uv run ruff format --check .
 uv run pyright                 # strict mode
 uv run pytest                  # fast suite: deterministic fake encoders, no downloads
-uv run pytest -m models        # real ResNet-50 / CLIP checks
+uv run pytest -m models        # real model checks (~3 GB download on first run)
 ```
 
 The fast suite includes a regression test for each defect found in the MSc version:

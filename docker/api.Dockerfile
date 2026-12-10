@@ -5,31 +5,35 @@
 # Build context is the repository root, with the corpus already in ./data
 # (CI syncs it from S3 first):  docker build -f docker/api.Dockerfile .
 
-FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS build
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS base
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+
+# Export the model to ONNX. This stage needs PyTorch; the final image does not.
+FROM base AS models
+RUN uv sync --frozen --no-default-groups --group models --no-install-project
 COPY src ./src
 COPY apps ./apps
-RUN uv sync --frozen --no-dev --no-editable
+RUN uv sync --frozen --no-default-groups --group models --no-editable \
+    && /app/.venv/bin/imgsearch export-onnx --models-dir /opt/models
 
-# Bake the model weights into the image: Lambda has no writable disk outside /tmp and
-# downloading ~450 MB on every cold start would dominate start-up time.
-ENV TORCH_HOME=/opt/models/torch HF_HOME=/opt/models/hf
-RUN /app/.venv/bin/python -c "from imgsearch.encoders.resnet import ResNet50Encoder; \
-from imgsearch.encoders.clip import ClipEncoder; ResNet50Encoder(); ClipEncoder()"
+FROM base AS build
+RUN uv sync --frozen --no-default-groups --no-install-project
+COPY src ./src
+COPY apps ./apps
+RUN uv sync --frozen --no-default-groups --no-editable
 
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
 RUN useradd --system --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
-COPY --from=build /opt/models /opt/models
+COPY --from=models /opt/models/siglip2-vit-b-16-vocab8 /opt/models/siglip2-vit-b-16-vocab8
 COPY data /app/data
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    TORCH_HOME=/opt/models/torch HF_HOME=/opt/models/hf HF_HUB_OFFLINE=1 \
+    HF_HUB_OFFLINE=1 IMGSEARCH_MODELS_DIR=/opt/models \
     IMGSEARCH_DATA_DIR=/app/data \
     # Lambda caps request bodies at 6 MB; leave room for multipart overhead.
     IMGSEARCH_MAX_UPLOAD_BYTES=5000000 \

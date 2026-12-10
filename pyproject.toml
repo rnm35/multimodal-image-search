@@ -9,13 +9,14 @@ dependencies = [
     "numpy==2.5.5",
     "pillow==13.0.0",
     "faiss-cpu==1.16.0",
-    "torch==2.15.0",
-    "torchvision==0.29.2",
-    "open-clip-torch==4.2.2",
     "fastapi==0.165.0",
     "uvicorn==0.54.0",
     "python-multipart==0.0.34",
     "pydantic-settings==2.16.3",
+    "tokenizers==0.23.3",
+    "huggingface-hub==2.4.0",
+    "onnxruntime==1.32.0",
+    "ftfy==6.3.1",
 ]
 
 [project.scripts]
@@ -29,6 +30,15 @@ dev = [
     "ruff==0.17.6",
     "pyright==1.1.414",
 ]
+# PyTorch models: benchmarking and ONNX export. Serving runs on onnxruntime alone.
+models = [
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "open-clip-torch==4.2.2",
+    "timm==1.0.31",
+    "onnx==1.23.2",
+    "onnxscript==0.7.2",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,6 +48,7 @@ build-backend = "hatchling.build"
 packages = ["src/imgsearch", "apps"]
 
 [tool.uv]
+default-groups = ["dev", "models"]
 # Only resolve releases that have been public for a while (supply-chain hygiene).
 exclude-newer = "2026-11-24T00:00:00Z"
 

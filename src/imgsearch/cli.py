@@ -58,6 +58,17 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+SERVING_MODEL = "siglip2-vit-b-16-vocab8"
+
+
+def _export_onnx(args: argparse.Namespace) -> int:
+    from .export import export_siglip2, shrink_vocabulary
+
+    export_siglip2(args.models_dir / "siglip2-vit-b-16")
+    shrink_vocabulary(args.models_dir / "siglip2-vit-b-16", args.models_dir / SERVING_MODEL)
+    return 0
+
+
 EVAL_DATA = Path("data/eval")
 EVAL_DIR = Path("eval")
 
@@ -88,6 +99,20 @@ def _eval_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_composed(args: argparse.Namespace) -> int:
+    from .eval.runner import run_composed
+
+    run_composed(
+        args.encoder,
+        data_root=args.data_root,
+        results_dir=EVAL_DIR / "results",
+        cache_dir=args.data_root / "cache",
+        repo=Path.cwd(),
+        device=args.device,
+    )
+    return 0
+
+
 def _eval_report(_: argparse.Namespace) -> int:
     from .eval.report import write_report
 
@@ -114,6 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(func=_serve)
 
+    export = sub.add_parser("export-onnx", help="export SigLIP 2 to ONNX")
+    export.add_argument("--models-dir", type=Path, default=Settings().models_dir)
+    export.set_defaults(func=_export_onnx)
+
     from .eval.datasets import CAPTION_DATASETS, IMAGE_DATASETS
     from .eval.runner import ENCODERS
 
@@ -132,6 +161,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--data-root", type=Path, default=EVAL_DATA)
     run.add_argument("--device", default="cpu")
     run.set_defaults(func=_eval_run)
+    composed = ev.add_parser("composed", help="evaluate combined image + text queries on COCO")
+    composed.add_argument("--encoder", choices=sorted(ENCODERS), default=SERVING_MODEL)
+    composed.add_argument("--data-root", type=Path, default=EVAL_DATA)
+    composed.add_argument("--device", default="cpu")
+    composed.set_defaults(func=_eval_composed)
     report = ev.add_parser("report", help="render eval/RESULTS.md and run the sanity check")
     report.set_defaults(func=_eval_report)
 
