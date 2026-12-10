@@ -10,11 +10,23 @@ karpathy-test-5k, first 5 captions per image; 5,000 images, 25,000 captions.
 
 | Encoder | text_to_image R@1 | text_to_image R@5 | text_to_image R@10 | image_to_text R@1 | image_to_text R@5 | image_to_text R@10 | Run |
 |---|---|---|---|---|---|---|---|
+| clip-vit-b-16-openai | 33.1 | 58.4 | 69.0 | 52.5 | 76.7 | 84.7 | 20261210T152744Z-coco5k-clip-vit-b-16-openai `72b8223` |
 | clip-vit-b-32-openai | 30.4 | 56.0 | 66.9 | 50.1 | 75.0 | 83.5 | 20261210T102013Z-coco5k-clip-vit-b-32-openai `bab21b6` |
 | clip-vit-b-32-openai-gelu | 30.3 | 55.0 | 65.7 | 49.2 | 73.3 | 82.3 | 20261210T102018Z-coco5k-clip-vit-b-32-openai-gelu `bab21b6` |
+| siglip2-vit-b-16 | 53.2 | 76.9 | 84.7 | 69.3 | 88.7 | 93.2 | 20261210T152753Z-coco5k-siglip2-vit-b-16 `72b8223` |
+| siglip2-vit-b-16-onnx | 53.2 | 76.9 | 84.7 | 69.3 | 88.7 | 93.2 | 20261210T152759Z-coco5k-siglip2-vit-b-16-onnx `72b8223` |
+| siglip2-vit-b-16-vocab8 | 53.3 | 77.0 | 84.6 | 69.2 | 88.3 | 93.2 | 20261210T152804Z-coco5k-siglip2-vit-b-16-vocab8 `72b8223` |
 
 Published reference (clip-vit-b-32-openai, text_to_image): R@1 30.4.
 Published reference (clip-vit-b-32-openai, image_to_text): R@1 50.1.
+
+## coco5k-composed
+
+photo + short text, relevance from captions, text weight 0.75 chosen on the dev half and scored on the test half; 5,000 images, 245 dev queries, 235 test queries.
+
+| Encoder | photo only mAP | photo only P@10 | text only mAP | text only P@10 | equal weights mAP | equal weights P@10 | combined mAP | combined P@10 | all in words mAP | all in words P@10 | Run |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| siglip2-vit-b-16-vocab8 | 5.6 | 5.0 | 7.0 | 4.9 | 11.1 | 12.0 | 20.2 | 23.2 | 51.5 | 52.8 | 20261210T152902Z-coco5k-composed-siglip2-vit-b-16-vocab8 `72b8223` |
 
 ## holidays
 
@@ -22,9 +34,14 @@ reference protocol, query as junk; 1,491 database, 500 queries.
 
 | Encoder | standard mAP | standard nDCG@10 | Run |
 |---|---|---|---|
+| clip-vit-b-16-openai | 88.3 | 92.1 | 20261210T152821Z-holidays-clip-vit-b-16-openai `72b8223` |
+| clip-vit-b-32-openai | 85.3 | 90.0 | 20261210T152819Z-holidays-clip-vit-b-32-openai `72b8223` |
+| dinov2-vit-b-14 | 90.6 | 93.8 | 20261210T152830Z-holidays-dinov2-vit-b-14 `72b8223` |
 | resnet50 | 83.3 | 87.9 | 20261210T102029Z-holidays-resnet50 `bab21b6` |
 | resnet50-msc | 77.0 | 81.8 | 20261210T102030Z-holidays-resnet50-msc `bab21b6` |
 | resnet50-raw | 80.6 | 85.3 | 20261210T102030Z-holidays-resnet50-raw `bab21b6` |
+| siglip2-vit-b-16 | 90.8 | 94.0 | 20261210T152827Z-holidays-siglip2-vit-b-16 `72b8223` |
+| siglip2-vit-b-16-onnx | 90.8 | 94.0 | 20261210T152829Z-holidays-siglip2-vit-b-16-onnx `72b8223` |
 
 ## roxford5k
 
@@ -32,9 +49,14 @@ reference protocol, query crops; 4,993 database, 70 queries.
 
 | Encoder | medium mAP | medium mP@1 | medium mP@5 | medium mP@10 | hard mAP | hard mP@1 | hard mP@5 | hard mP@10 | Run |
 |---|---|---|---|---|---|---|---|---|---|
+| clip-vit-b-16-openai | 24.7 | 52.9 | 39.4 | 35.3 | 6.3 | 24.3 | 14.9 | 12.0 | 20261210T152834Z-roxford5k-clip-vit-b-16-openai `72b8223` |
+| clip-vit-b-32-openai | 22.4 | 51.4 | 44.0 | 36.9 | 6.7 | 24.3 | 14.6 | 11.4 | 20261210T152832Z-roxford5k-clip-vit-b-32-openai `72b8223` |
+| dinov2-vit-b-14 | 62.2 | 91.4 | 83.4 | 78.8 | 38.9 | 74.3 | 61.8 | 51.7 | 20261210T152844Z-roxford5k-dinov2-vit-b-14 `72b8223` |
 | resnet50 | 19.6 | 40.0 | 34.9 | 31.7 | 5.5 | 12.9 | 12.0 | 10.9 | 20261210T102031Z-roxford5k-resnet50 `bab21b6` |
 | resnet50-msc | 15.7 | 37.1 | 30.9 | 26.1 | 4.2 | 11.4 | 10.0 | 9.1 | 20261210T102032Z-roxford5k-resnet50-msc `bab21b6` |
 | resnet50-raw | 17.3 | 40.0 | 34.6 | 30.1 | 4.3 | 10.0 | 10.9 | 10.0 | 20261210T102031Z-roxford5k-resnet50-raw `bab21b6` |
+| siglip2-vit-b-16 | 36.1 | 80.0 | 60.1 | 53.0 | 10.1 | 40.0 | 23.3 | 18.4 | 20261210T152839Z-roxford5k-siglip2-vit-b-16 `72b8223` |
+| siglip2-vit-b-16-onnx | 36.1 | 80.0 | 60.1 | 53.0 | 10.1 | 40.0 | 23.3 | 18.4 | 20261210T152842Z-roxford5k-siglip2-vit-b-16-onnx `72b8223` |
 
 ## rparis6k
 
@@ -42,6 +64,11 @@ reference protocol, query crops; 6,322 database, 70 queries.
 
 | Encoder | medium mAP | medium mP@1 | medium mP@5 | medium mP@10 | hard mAP | hard mP@1 | hard mP@5 | hard mP@10 | Run |
 |---|---|---|---|---|---|---|---|---|---|
+| clip-vit-b-16-openai | 64.9 | 97.1 | 96.6 | 96.0 | 41.2 | 92.9 | 85.4 | 81.1 | 20261210T152848Z-rparis6k-clip-vit-b-16-openai `72b8223` |
+| clip-vit-b-32-openai | 59.5 | 97.1 | 94.6 | 93.0 | 35.6 | 85.7 | 77.1 | 71.4 | 20261210T152846Z-rparis6k-clip-vit-b-32-openai `72b8223` |
+| dinov2-vit-b-14 | 88.2 | 98.6 | 97.1 | 97.0 | 75.3 | 97.1 | 90.9 | 88.0 | 20261210T152857Z-rparis6k-dinov2-vit-b-14 `72b8223` |
 | resnet50 | 61.6 | 97.1 | 95.4 | 94.9 | 35.6 | 85.7 | 76.6 | 72.4 | 20261210T102033Z-rparis6k-resnet50 `bab21b6` |
 | resnet50-msc | 46.1 | 97.1 | 92.0 | 89.7 | 22.5 | 77.1 | 66.9 | 60.4 | 20261210T102034Z-rparis6k-resnet50-msc `bab21b6` |
 | resnet50-raw | 51.8 | 97.1 | 95.1 | 94.0 | 27.1 | 82.9 | 74.9 | 68.9 | 20261210T102033Z-rparis6k-resnet50-raw `bab21b6` |
+| siglip2-vit-b-16 | 70.4 | 100.0 | 96.9 | 96.1 | 49.7 | 92.9 | 84.6 | 80.6 | 20261210T152854Z-rparis6k-siglip2-vit-b-16 `72b8223` |
+| siglip2-vit-b-16-onnx | 70.4 | 100.0 | 96.9 | 96.1 | 49.7 | 92.9 | 84.6 | 80.6 | 20261210T152856Z-rparis6k-siglip2-vit-b-16-onnx `72b8223` |

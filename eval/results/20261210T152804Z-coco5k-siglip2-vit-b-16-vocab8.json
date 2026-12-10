@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "run_id": "20261210T152804Z-coco5k-siglip2-vit-b-16-vocab8",
+  "created": "2026-12-10T15:28:04+00:00",
+  "dataset": "coco5k",
+  "protocol": "karpathy-test-5k, first 5 captions per image",
+  "sizes": {
+    "images": 5000,
+    "captions": 25000
+  },
+  "encoder": {
+    "name": "siglip2-vit-b-16-vocab8",
+    "dim": 768,
+    "description": "SigLIP 2 ViT-B/16, 224 px, ONNX Runtime, int8 vocabulary"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "ip",
+    "exact": true
+  },
+  "results": {
+    "text_to_image": {
+      "R@1": 53.32,
+      "R@5": 77.01,
+      "R@10": 84.6
+    },
+    "image_to_text": {
+      "R@1": 69.18,
+      "R@5": 88.34,
+      "R@10": 93.18
+    }
+  },
+  "timings": {
+    "encode_images_s": 531.17,
+    "encode_texts_s": 794.95,
+    "search_and_score_s": 0.93
+  },
+  "git": {
+    "commit": "72b822338e8b7cbb5f8aa59a749a79e3c6435f08",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "onnxruntime": "1.32.0",
+    "pillow": "13.0.0"
+  }
+}

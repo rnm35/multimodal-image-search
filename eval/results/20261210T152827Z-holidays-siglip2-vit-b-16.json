@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "run_id": "20261210T152827Z-holidays-siglip2-vit-b-16",
+  "created": "2026-12-10T15:28:27+00:00",
+  "dataset": "holidays",
+  "protocol": "reference protocol, query as junk",
+  "sizes": {
+    "database": 1491,
+    "queries": 500
+  },
+  "encoder": {
+    "name": "siglip2-vit-b-16",
+    "dim": 768,
+    "description": "SigLIP 2 ViT-B/16, 224 px"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "ip",
+    "exact": true
+  },
+  "results": {
+    "standard": {
+      "mAP": 90.75,
+      "nDCG@10": 94.03
+    }
+  },
+  "timings": {
+    "encode_database_s": 208.64,
+    "encode_queries_s": 70.97,
+    "search_and_score_s": 0.13
+  },
+  "git": {
+    "commit": "72b822338e8b7cbb5f8aa59a749a79e3c6435f08",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "onnxruntime": "1.32.0",
+    "pillow": "13.0.0"
+  }
+}

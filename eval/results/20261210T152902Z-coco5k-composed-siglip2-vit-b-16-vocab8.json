@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "run_id": "20261210T152902Z-coco5k-composed-siglip2-vit-b-16-vocab8",
+  "created": "2026-12-10T15:29:02+00:00",
+  "dataset": "coco5k-composed",
+  "protocol": "photo + short text, relevance from captions, text weight 0.75 chosen on the dev half and scored on the test half",
+  "sizes": {
+    "images": 5000,
+    "dev queries": 245,
+    "test queries": 235
+  },
+  "encoder": {
+    "name": "siglip2-vit-b-16-vocab8",
+    "dim": 768,
+    "description": "SigLIP 2 ViT-B/16, 224 px, ONNX Runtime, int8 vocabulary"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "ip",
+    "exact": true
+  },
+  "results": {
+    "photo only": {
+      "mAP": 5.56,
+      "P@10": 4.98
+    },
+    "text only": {
+      "mAP": 6.97,
+      "P@10": 4.89
+    },
+    "equal weights": {
+      "mAP": 11.13,
+      "P@10": 12.0
+    },
+    "combined": {
+      "mAP": 20.23,
+      "P@10": 23.23
+    },
+    "all in words": {
+      "mAP": 51.48,
+      "P@10": 52.77
+    }
+  },
+  "text_weight": 0.75,
+  "dev_map_by_text_weight": {
+    "0.00": 7.53,
+    "0.05": 7.86,
+    "0.10": 8.28,
+    "0.15": 8.67,
+    "0.20": 9.25,
+    "0.25": 10.06,
+    "0.30": 10.87,
+    "0.35": 12.0,
+    "0.40": 13.11,
+    "0.45": 14.89,
+    "0.50": 17.01,
+    "0.55": 19.62,
+    "0.60": 22.59,
+    "0.65": 26.13,
+    "0.70": 29.34,
+    "0.75": 31.23,
+    "0.80": 29.93,
+    "0.85": 23.67,
+    "0.90": 14.88,
+    "0.95": 8.37,
+    "1.00": 5.05
+  },
+  "git": {
+    "commit": "72b822338e8b7cbb5f8aa59a749a79e3c6435f08",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "onnxruntime": "1.32.0",
+    "pillow": "13.0.0"
+  }
+}
