@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sqlite3
 import sys
@@ -66,6 +67,43 @@ def _export_onnx(args: argparse.Namespace) -> int:
 
     export_siglip2(args.models_dir / "siglip2-vit-b-16")
     shrink_vocabulary(args.models_dir / "siglip2-vit-b-16", args.models_dir / SERVING_MODEL)
+    return 0
+
+
+def _build_manifest(args: argparse.Namespace) -> int:
+    from .bulk.openimages import choose, read_metadata, write_manifest
+
+    entries = choose(read_metadata(args.metadata), args.count)
+    write_manifest(entries, args.out / "manifest.csv")
+    print(f"{len(entries)} images -> {args.out / 'manifest.csv'}")
+    return 0
+
+
+def _build_embed(args: argparse.Namespace) -> int:
+    from .bulk.embed import embed_manifest
+    from .bulk.openimages import read_manifest
+
+    _, text_encoder = make_encoders(Settings())
+    embed_manifest(
+        read_manifest(args.out / "manifest.csv"),
+        args.out / "raw",
+        args.out,
+        text_encoder,
+        workers=args.workers,
+        log=lambda line: print(line, file=sys.stderr, flush=True),
+    )
+    return 0
+
+
+def _build_assemble(args: argparse.Namespace) -> int:
+    from .bulk.assemble import assemble, load_shards
+    from .bulk.safety import unsafe_screen
+
+    _, encoder = make_encoders(Settings())
+    report = assemble(
+        load_shards(args.out), args.out, CorpusPaths(args.data_dir), encoder, unsafe_screen(encoder)
+    )
+    print(json.dumps(report, indent=2))
     return 0
 
 
@@ -142,6 +180,23 @@ def main(argv: list[str] | None = None) -> int:
     export = sub.add_parser("export-onnx", help="export SigLIP 2 to ONNX")
     export.add_argument("--models-dir", type=Path, default=Settings().models_dir)
     export.set_defaults(func=_export_onnx)
+
+    build = sub.add_parser("build", help="build a large corpus").add_subparsers(
+        dest="build_command", required=True
+    )
+    manifest = build.add_parser("manifest", help="choose images from Open Images metadata")
+    manifest.add_argument("metadata", type=Path, help="Open Images *-images-with-rotation.csv")
+    manifest.add_argument("--count", type=int, required=True)
+    manifest.add_argument("--out", type=Path, required=True)
+    manifest.set_defaults(func=_build_manifest)
+    embed = build.add_parser("embed", help="download and embed a manifest (resumable)")
+    embed.add_argument("--out", type=Path, required=True)
+    embed.add_argument("--workers", type=int, default=4)
+    embed.set_defaults(func=_build_embed)
+    asm = build.add_parser("assemble", help="build a searchable corpus from the shards")
+    asm.add_argument("--out", type=Path, required=True, help="the folder given to `embed`")
+    asm.add_argument("--data-dir", type=Path, required=True, help="where to write the corpus")
+    asm.set_defaults(func=_build_assemble)
 
     from .eval.datasets import CAPTION_DATASETS, IMAGE_DATASETS
     from .eval.runner import ENCODERS

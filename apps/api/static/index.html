@@ -20,6 +20,7 @@
   figure { margin:0; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   figure img { width:100%; aspect-ratio:1; object-fit:cover; display:block; background:var(--line); }
   figcaption { padding:6px 8px; font-size:12px; color:var(--muted); }
+  figcaption a { color:inherit; }
   figcaption b { color:var(--fg); font-weight:600; }
 </style>
 </head>
@@ -60,6 +61,15 @@ function render(data) {
     b.textContent = r.score.toFixed(3);
     cap.append(b, ` · ${r.filename}`);
     if (r.caption) cap.append(document.createElement("br"), r.caption);
+    if (r.author && /^https:\/\//.test(r.source_url ?? "")) {
+      const credit = document.createElement("a");
+      credit.href = r.source_url; credit.rel = "noopener noreferrer"; credit.target = "_blank";
+      credit.textContent = r.author;
+      const licence = document.createElement("a");
+      licence.href = /^https:\/\//.test(r.licence ?? "") ? r.licence : r.source_url;
+      licence.rel = "noopener noreferrer"; licence.target = "_blank"; licence.textContent = /\/by\/2\.0\//.test(r.licence ?? "") ? "CC BY 2.0" : "licence";
+      cap.append(document.createElement("br"), "Photo: ", credit, " (", licence, ")");
+    }
     fig.append(img, cap);
     grid.append(fig);
   }

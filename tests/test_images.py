@@ -71,3 +71,15 @@ def test_thumbnail_is_webp_and_bounded() -> None:
     thumb = Image.open(io.BytesIO(make_thumbnail(solid("blue", (1000, 500)))))
     assert thumb.format == "WEBP"
     assert thumb.size == (256, 128)
+
+
+def test_multi_picture_jpegs_are_accepted() -> None:
+    """Some cameras and phones save MPO (a JPEG plus extra pictures) as .jpg."""
+    out = io.BytesIO()
+    solid("red").save(out, "MPO", save_all=True, append_images=[solid("blue")])
+    assert Image.open(io.BytesIO(out.getvalue())).format == "MPO"
+    image = load_image(out.getvalue())
+    assert image.mode == "RGB"
+    red = image.getpixel((5, 5))
+    assert isinstance(red, tuple)
+    assert red[0] > 150 > red[2]

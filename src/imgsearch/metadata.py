@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -134,6 +134,36 @@ class MetadataStore:
             if cursor.lastrowid is None:  # pragma: no cover - sqlite always sets it on INSERT
                 raise RuntimeError("insert did not return a row id")
             return int(cursor.lastrowid), True
+
+    def add_many(self, images: Iterable[NewImage]) -> list[int]:
+        """Insert images in one transaction and return their ids. All or nothing: an image
+        that is already stored (same SHA-256) raises sqlite3.IntegrityError."""
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            row = conn.execute("SELECT COALESCE(MAX(id), 0) FROM images").fetchone()
+            rows = [
+                (
+                    id_,
+                    i.sha256,
+                    i.filename,
+                    i.width,
+                    i.height,
+                    json.dumps(i.colours),
+                    i.caption,
+                    i.licence,
+                    i.author,
+                    i.source_url,
+                    now,
+                )
+                for id_, i in enumerate(images, start=int(row[0]) + 1)
+            ]
+            conn.executemany(
+                "INSERT INTO images (id, sha256, filename, width, height, colours, caption,"
+                " licence, author, source_url, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                rows,
+            )
+        return [r[0] for r in rows]
 
     def find_by_sha256(self, sha256: str) -> int | None:
         with self._connect() as conn:

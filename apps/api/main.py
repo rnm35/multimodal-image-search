@@ -74,6 +74,9 @@ class Hit(BaseModel):
     thumbnail_url: str
     caption: str | None
     colours: dict[str, float]
+    author: str | None
+    licence: str | None
+    source_url: str | None
 
 
 class SearchResponse(BaseModel):
@@ -113,6 +116,9 @@ def _to_response(result: SearchResult) -> SearchResponse:
                 thumbnail_url=f"/thumbs/{h.id}.webp",
                 caption=h.record.caption,
                 colours=h.record.colours,
+                author=h.record.author,
+                licence=h.record.licence,
+                source_url=h.record.source_url,
             )
             for h in result.hits
         ],
@@ -265,6 +271,9 @@ def create_app(
             thumbnail_url=f"/thumbs/{record.id}.webp",
             caption=record.caption,
             colours=record.colours,
+            author=record.author,
+            licence=record.licence,
+            source_url=record.source_url,
         )
 
     @app.get("/thumbs/{image_id}.webp", include_in_schema=False)
