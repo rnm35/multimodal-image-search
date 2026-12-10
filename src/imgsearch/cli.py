@@ -58,6 +58,46 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+EVAL_DATA = Path("data/eval")
+EVAL_DIR = Path("eval")
+
+
+def _eval_download(args: argparse.Namespace) -> int:
+    from .eval.download import Lock, prepare
+
+    lock = Lock(EVAL_DIR / "datasets.lock.json")
+    for name in args.datasets:
+        prepare(name, args.data_root / name, lock, keep_archives=args.keep_archives)
+    return 0
+
+
+def _eval_run(args: argparse.Namespace) -> int:
+    from .eval.runner import run_benchmark
+
+    for dataset in args.datasets:
+        for encoder in args.encoders:
+            run_benchmark(
+                dataset,
+                encoder,
+                data_root=args.data_root,
+                results_dir=EVAL_DIR / "results",
+                cache_dir=args.data_root / "cache",
+                repo=Path.cwd(),
+                device=args.device,
+            )
+    return 0
+
+
+def _eval_report(_: argparse.Namespace) -> int:
+    from .eval.report import write_report
+
+    problems = write_report(EVAL_DIR / "results", EVAL_DIR / "RESULTS.md")
+    print(f"wrote {EVAL_DIR / 'RESULTS.md'}")
+    for problem in problems:
+        print(f"SANITY CHECK FAILED: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="imgsearch")
@@ -73,6 +113,27 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(func=_serve)
+
+    from .eval.datasets import CAPTION_DATASETS, IMAGE_DATASETS
+    from .eval.runner import ENCODERS
+
+    datasets = [*CAPTION_DATASETS, *IMAGE_DATASETS]
+    ev = sub.add_parser("eval", help="benchmark datasets and evaluation").add_subparsers(
+        dest="eval_command", required=True
+    )
+    dl = ev.add_parser("download", help="download, verify and prepare datasets")
+    dl.add_argument("datasets", nargs="+", choices=datasets)
+    dl.add_argument("--data-root", type=Path, default=EVAL_DATA)
+    dl.add_argument("--keep-archives", action="store_true")
+    dl.set_defaults(func=_eval_download)
+    run = ev.add_parser("run", help="evaluate encoders on datasets and record the results")
+    run.add_argument("datasets", nargs="+", choices=datasets)
+    run.add_argument("--encoders", nargs="+", choices=sorted(ENCODERS), required=True)
+    run.add_argument("--data-root", type=Path, default=EVAL_DATA)
+    run.add_argument("--device", default="cpu")
+    run.set_defaults(func=_eval_run)
+    report = ev.add_parser("report", help="render eval/RESULTS.md and run the sanity check")
+    report.set_defaults(func=_eval_report)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

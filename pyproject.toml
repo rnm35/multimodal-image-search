@@ -66,6 +66,7 @@ known-first-party = ["imgsearch", "apps"]
 "tests/**" = ["S101", "S311"]
 "tools/**" = ["T20", "S", "E402", "PTH", "N", "E501", "SIM"]
 "src/imgsearch/cli.py" = ["T201"]  # a CLI prints
+"src/imgsearch/eval/{download,runner}.py" = ["T201"]  # progress to stderr
 
 [tool.pyright]
 include = ["src", "apps", "tests"]

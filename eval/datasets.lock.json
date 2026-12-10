@@ -1,0 +1,26 @@
+{
+  "coco5k": {
+    "content_files": 5001,
+    "content_sha256": "38d992895e05a41b7e97b27b1cb1dad47f507f688aafee081542fbf547ff5ee5",
+    "sha256:caption_datasets.zip": "4cfd70132527b80933105e5829dc9034eaab9573482e2e680abbab6130244817"
+  },
+  "holidays": {
+    "content_files": 1491,
+    "content_sha256": "d75f79c3f160fed97e8f735cdd5666479d63ef264318d173dc6c7b37dd2620de",
+    "sha256:jpg1.tar.gz": "b8886cf0098f7d3b98e803e122db50b583d7f19d7b5f798741b6fd1ad300db36",
+    "sha256:jpg2.tar.gz": "5ce603c9eb075d1dc86f9592efaa45e71b57092b2f9ce2bc82466376445f2b6f"
+  },
+  "roxford5k": {
+    "content_files": 5064,
+    "content_sha256": "ae371368c2871b67857aa4c8ee2e867c496cbb56e527bde60ac147d4b1d49490",
+    "sha256:gnd_roxford5k.pkl": "ba7967754bd2d7d2210a5799f9c45ad5835e269a80ef9d3eba44caa35816c471",
+    "sha256:oxbuild_images-v1.tgz": "bfcf501b3b867670423c8f0c1da72cbf7e12a16f0048692ba600101fa7832934"
+  },
+  "rparis6k": {
+    "content_files": 6413,
+    "content_sha256": "ce7498ab10772853c12c9a80520e2b6d13c0fdf230cdde84e8aae0a6e1b5f995",
+    "sha256:gnd_rparis6k.pkl": "d2e729a5293dda7dda8a15c8383424a42e4964a2c4cfea2f32fa85d11d2df499",
+    "sha256:paris_1-v1.tgz": "26a824194856758c49a19a195fbf6e99b74705530d4789d71c4ed7758af12344",
+    "sha256:paris_2-v1.tgz": "2443bc4413ab02bf55ad36f5c944b62096530920330ed201627821c30418eaaf"
+  }
+}
