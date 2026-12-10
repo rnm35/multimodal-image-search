@@ -93,7 +93,10 @@ resource "aws_lambda_function" "api" {
   image_uri     = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
   architectures = ["x86_64"]
   memory_size   = var.memory_mb
-  timeout       = 30
+  timeout       = 120
+  environment {
+    variables = { AWS_LWA_ASYNC_INIT = "true" }
+  }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any
   # (their whole account limit then acts as the cap): pass -1 there.
   reserved_concurrent_executions = var.reserved_concurrency

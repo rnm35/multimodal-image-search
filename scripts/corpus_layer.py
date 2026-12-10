@@ -24,6 +24,11 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     with tarfile.open(args.output, "w") as tar:
+        # Lambda rejects a layer whose files have no entry for their parent directories.
+        for parent in ("app", "app/data"):
+            info = tarfile.TarInfo(parent)
+            info.type = tarfile.DIRTYPE
+            tar.addfile(normalise(info))
         for name in ("metadata.sqlite", "indexes", "thumbs"):
             tar.add(args.corpus / name, arcname=f"app/data/{name}", filter=normalise)
 
