@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "run_id": "20261210T102034Z-rparis6k-resnet50-msc",
+  "created": "2026-12-10T10:20:34+00:00",
+  "dataset": "rparis6k",
+  "protocol": "reference protocol, query crops",
+  "sizes": {
+    "database": 6322,
+    "queries": 70
+  },
+  "encoder": {
+    "name": "resnet50-msc",
+    "dim": 2048,
+    "description": "MSc pipeline: unfiltered resize + JPEG, unnormalised, L2 distance"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "l2",
+    "exact": true
+  },
+  "results": {
+    "medium": {
+      "mAP": 46.08,
+      "mP@1": 97.14,
+      "mP@5": 92.0,
+      "mP@10": 89.71
+    },
+    "hard": {
+      "mAP": 22.51,
+      "mP@1": 77.14,
+      "mP@5": 66.86,
+      "mP@10": 60.43
+    }
+  },
+  "timings": {
+    "encode_database_s": 288.67,
+    "encode_queries_s": 3.07,
+    "search_and_score_s": 0.27
+  },
+  "git": {
+    "commit": "bab21b6c6229d41d91e7487fbfce26e206a4bb91",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "pillow": "13.0.0"
+  }
+}

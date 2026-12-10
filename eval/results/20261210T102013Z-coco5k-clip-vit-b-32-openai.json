@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "run_id": "20261210T102013Z-coco5k-clip-vit-b-32-openai",
+  "created": "2026-12-10T10:20:13+00:00",
+  "dataset": "coco5k",
+  "protocol": "karpathy-test-5k, first 5 captions per image",
+  "sizes": {
+    "images": 5000,
+    "captions": 25000
+  },
+  "encoder": {
+    "name": "clip-vit-b-32-openai",
+    "dim": 512,
+    "description": "CLIP ViT-B/32, OpenAI weights, QuickGELU (serving)"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "ip",
+    "exact": true
+  },
+  "results": {
+    "text_to_image": {
+      "R@1": 30.45,
+      "R@5": 55.97,
+      "R@10": 66.86
+    },
+    "image_to_text": {
+      "R@1": 50.14,
+      "R@5": 75.0,
+      "R@10": 83.54
+    }
+  },
+  "timings": {
+    "encode_images_s": 154.22,
+    "encode_texts_s": 521.79,
+    "search_and_score_s": 0.78
+  },
+  "git": {
+    "commit": "bab21b6c6229d41d91e7487fbfce26e206a4bb91",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "pillow": "13.0.0"
+  }
+}

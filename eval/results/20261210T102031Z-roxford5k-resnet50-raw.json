@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "run_id": "20261210T102031Z-roxford5k-resnet50-raw",
+  "created": "2026-12-10T10:20:31+00:00",
+  "dataset": "roxford5k",
+  "protocol": "reference protocol, query crops",
+  "sizes": {
+    "database": 4993,
+    "queries": 70
+  },
+  "encoder": {
+    "name": "resnet50-raw",
+    "dim": 2048,
+    "description": "ResNet-50 avgpool, unnormalised, L2 distance"
+  },
+  "index": {
+    "kind": "faiss-flat",
+    "metric": "l2",
+    "exact": true
+  },
+  "results": {
+    "medium": {
+      "mAP": 17.26,
+      "mP@1": 40.0,
+      "mP@5": 34.57,
+      "mP@10": 30.14
+    },
+    "hard": {
+      "mAP": 4.32,
+      "mP@1": 10.0,
+      "mP@5": 10.86,
+      "mP@10": 10.0
+    }
+  },
+  "timings": {
+    "encode_database_s": 230.52,
+    "encode_queries_s": 3.01,
+    "search_and_score_s": 0.21
+  },
+  "git": {
+    "commit": "bab21b6c6229d41d91e7487fbfce26e206a4bb91",
+    "dirty": false
+  },
+  "environment": {
+    "python": "3.12.12",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.16.0",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "open-clip-torch": "4.2.2",
+    "pillow": "13.0.0"
+  }
+}
