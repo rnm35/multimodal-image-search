@@ -195,13 +195,13 @@ class MetadataStore:
         with self._connect() as conn:
             return [int(r[0]) for r in conn.execute("SELECT id FROM images ORDER BY id")]
 
-    def ids_with_colour(self, colour: str, min_fraction: float, limit: int) -> list[int]:
-        """IDs whose dominant colours include `colour` at >= `min_fraction`, ordered by
-        that fraction (highest first), then id."""
+    def extent(self) -> tuple[int, int]:
+        """Number of images and highest id."""
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT images.id FROM images, json_each(images.colours) AS c"
-                " WHERE c.key = ? AND c.value >= ? ORDER BY c.value DESC, images.id LIMIT ?",
-                (colour, min_fraction, limit),
-            ).fetchall()
-        return [int(r[0]) for r in rows]
+            row = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM images").fetchone()
+        return int(row[0]), int(row[1])
+
+    def iter_colours(self) -> Generator[tuple[int, dict[str, float]]]:
+        with self._connect() as conn:
+            for row in conn.execute("SELECT id, colours FROM images"):
+                yield int(row[0]), json.loads(row[1])

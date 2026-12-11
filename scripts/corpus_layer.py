@@ -29,7 +29,7 @@ def main() -> None:
             info = tarfile.TarInfo(parent)
             info.type = tarfile.DIRTYPE
             tar.addfile(normalise(info))
-        for name in ("metadata.sqlite", "indexes", "thumbs"):
+        for name in ("metadata.sqlite", "colours.npz", "indexes", "thumbs"):
             tar.add(args.corpus / name, arcname=f"app/data/{name}", filter=normalise)
 
 

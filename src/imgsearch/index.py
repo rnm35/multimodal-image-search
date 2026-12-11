@@ -32,6 +32,21 @@ class IndexInfo:
     count: int
 
 
+@dataclass(frozen=True)
+class IdFilter:
+    """A set of ids as a bitmap (bit `id % 8` of byte `id // 8`): testing an id costs the
+    same however many are allowed."""
+
+    bitmap: npt.NDArray[np.uint8]
+
+    @classmethod
+    def from_ids(cls, ids: IdArray) -> IdFilter:
+        ids = np.asarray(ids, dtype=np.int64)
+        present = np.zeros(int(ids.max()) + 1 if len(ids) else 0, dtype=np.bool_)
+        present[ids] = True
+        return cls(np.packbits(present, bitorder="little"))
+
+
 class FlatIndex:
     """Exact inner-product search (cosine, since vectors are L2-normalised)."""
 
@@ -69,26 +84,28 @@ class FlatIndex:
         return int(self._index.remove_ids(selector))
 
     def search(
-        self, queries: Vectors, k: int, allowed_ids: IdArray | None = None
+        self, queries: Vectors, k: int, allowed: IdFilter | None = None
     ) -> tuple[npt.NDArray[np.float32], IdArray]:
         """Return (scores, ids), each shaped (n_queries, k'), where k' = min(k, candidates).
-        Scores are cosine similarities in [-1, 1], highest first. With `allowed_ids`, only
+        Scores are cosine similarities in [-1, 1], highest first. With `allowed`, only
         those ids are considered (an exact filtered search, not post-filtering)."""
         queries = np.ascontiguousarray(queries, dtype=np.float32)
         if queries.ndim == 1:
             queries = queries[None, :]
         n = queries.shape[0]
         params = None
-        candidates = len(self)
-        if allowed_ids is not None:
-            allowed = np.unique(np.asarray(allowed_ids, dtype=np.int64))
-            candidates = int(self.contains(allowed).sum())
-            # The SWIG stubs omit SearchParameters' keyword arguments.
-            params = faiss.SearchParameters(sel=faiss.IDSelectorBatch(allowed))  # pyright: ignore[reportCallIssue]
-        k = min(k, candidates)
+        if allowed is not None:
+            # The SWIG stubs omit these constructors' arguments.
+            selector = faiss.IDSelectorBitmap(allowed.bitmap)  # pyright: ignore[reportCallIssue]
+            params = faiss.SearchParameters(sel=selector)  # pyright: ignore[reportCallIssue]
+        k = min(k, len(self))
         if k <= 0:
             return np.empty((n, 0), dtype=np.float32), np.empty((n, 0), dtype=np.int64)
         scores, ids = self._index.search(queries, k, params=params)
+        if allowed is not None:
+            # FAISS pads with id -1 when fewer than k are allowed, equally for every query.
+            found = int((ids[0] >= 0).sum())
+            scores, ids = scores[:, :found], ids[:, :found]
         return scores.astype(np.float32), ids.astype(np.int64)
 
     def reconstruct(self, id_: int) -> Vectors:

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from imgsearch.encoders.base import l2_normalise
-from imgsearch.index import FlatIndex
+from imgsearch.index import FlatIndex, IdFilter
 
 
 def vectors(n: int, dim: int = 16, seed: int = 0) -> np.ndarray:
@@ -59,10 +59,14 @@ def test_rejects_bad_input(index: FlatIndex) -> None:
 
 
 def test_filtered_search_is_exact(index: FlatIndex) -> None:
-    allowed = np.array([3, 99, 12345], dtype=np.int64)  # 12345 is not in the index
-    _, ids = index.search(vectors(1), k=10, allowed_ids=allowed)
+    allowed = IdFilter.from_ids(
+        np.array([3, 99, 12345], dtype=np.int64)
+    )  # 12345 is not in the index
+    _, ids = index.search(vectors(1), k=10, allowed=allowed)
     assert sorted(ids[0].tolist()) == [3, 99]
-    _, none = index.search(vectors(1), k=10, allowed_ids=np.array([], dtype=np.int64))
+    _, none = index.search(
+        vectors(1), k=10, allowed=IdFilter.from_ids(np.array([], dtype=np.int64))
+    )
     assert none.shape == (1, 0)
 
 

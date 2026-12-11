@@ -3,6 +3,7 @@
 Layout of a data directory:
 
     metadata.sqlite              image records (stable integer ids)
+    colours.npz                 colour filter, derived from the metadata
     thumbs/<id>.webp             256 px thumbnails served to the UI
     indexes/<encoder>/           one vector index per encoder (index.faiss + index.json)
 
@@ -22,6 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .colour_index import ColourIndex
 from .colours import dominant_colours
 from .encoders.base import ImageEncoder
 from .images import ImageError, ImageLimits, load_image, make_thumbnail
@@ -44,6 +46,10 @@ class CorpusPaths:
     @property
     def thumbs(self) -> Path:
         return self.root / "thumbs"
+
+    @property
+    def colours(self) -> Path:
+        return self.root / "colours.npz"
 
     def index_dir(self, encoder_name: str) -> Path:
         return self.root / "indexes" / encoder_name
@@ -150,4 +156,5 @@ def ingest_folder(
         if progress:
             progress(n, len(files))
     flush()
+    ColourIndex.build(store).save(paths.colours)
     return report

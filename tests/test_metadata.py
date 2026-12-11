@@ -40,16 +40,6 @@ def test_get_many_keeps_order_and_marks_missing(store: MetadataStore) -> None:
     assert store.get_many([]) == []
 
 
-def test_ids_with_colour(store: MetadataStore) -> None:
-    a, _ = store.add(new("a", {"red": 0.2, "blue": 0.8}))
-    b, _ = store.add(new("b", {"red": 0.9}))
-    store.add(new("c", {"red": 0.1}))
-    store.add(new("d", {"green": 1.0}))
-    assert store.ids_with_colour("red", 0.15, limit=10) == [b, a]
-    assert store.ids_with_colour("red", 0.15, limit=1) == [b]
-    assert store.ids_with_colour("purple", 0.0, limit=10) == []
-
-
 def test_schema_rejects_invalid_rows(store: MetadataStore) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         store.add(new("x", width=0))
@@ -61,7 +51,7 @@ def test_read_only_store_never_writes(store: MetadataStore, tmp_path: Path) -> N
     before = db.read_bytes()
     ro = MetadataStore(db, read_only=True)
     assert ro.get(a) is not None
-    assert ro.ids_with_colour("red", 0.5, limit=5) == [a]
+    assert list(ro.iter_colours()) == [(a, {"red": 1.0})]
     with pytest.raises(sqlite3.OperationalError):
         ro.add(new("bbb"))
     assert db.read_bytes() == before

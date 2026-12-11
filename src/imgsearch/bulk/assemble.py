@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from ..colour_index import ColourIndex
 from ..corpus import CorpusPaths
 from ..encoders.base import TextEncoder, Vectors, l2_normalise
 from ..index import FlatIndex
@@ -128,6 +129,7 @@ def assemble(
     index = FlatIndex(encoder=encoder.name, dim=encoder.dim)
     index.add(np.array(ids, dtype=np.int64), shards.vectors[keep])
     index.save(paths.index_dir(encoder.name))
+    ColourIndex.build(store).save(paths.colours)
     reasons = Counter(f["reason"].split(":")[0] for f in shards.failures)
     return {
         "manifest": sum(s["images"] for s in shards.stats),

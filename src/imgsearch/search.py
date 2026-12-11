@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
+from .colour_index import TOP_IMAGES, ColourIndex
 from .colours import COLOUR_NAMES
 from .corpus import CorpusPaths
 from .encoders.base import ImageEncoder, TextEncoder, Vectors, l2_normalise
-from .index import FlatIndex
+from .index import FlatIndex, IdFilter
 from .metadata import ImageRecord, MetadataStore
 
-COLOUR_MIN_FRACTION = 0.15
-MAX_K = 100
+MAX_K = TOP_IMAGES
 
 # Weight of the text in a combined query, chosen with `imgsearch eval composed`. Image
 # similarities vary more between photos than text similarities do, so with equal weights
@@ -83,6 +83,7 @@ class SearchService:
             else FlatIndex.load(paths.index_dir(text_encoder.name))
         )
         self._check_consistency()
+        self.colours = ColourIndex.load_or_build(paths.colours, self.store)
 
     def _check_consistency(self) -> None:
         ids = np.array(self.store.all_ids(), dtype=np.int64)
@@ -96,13 +97,12 @@ class SearchService:
     def __len__(self) -> int:
         return len(self.image_index)
 
-    def _allowed(self, colour: str | None) -> np.ndarray | None:
+    def _allowed(self, colour: str | None) -> IdFilter | None:
         if colour is None:
             return None
         if colour not in COLOUR_NAMES:
             raise UnknownColourError(f"unknown colour {colour!r}")
-        ids = self.store.ids_with_colour(colour, COLOUR_MIN_FRACTION, limit=len(self) or 1)
-        return np.array(ids, dtype=np.int64)
+        return self.colours.allowed(colour)
 
     def _hits(self, scores: np.ndarray, ids: np.ndarray, timer: _Timer) -> SearchResult:
         id_list = [int(i) for i in ids[0] if i >= 0]
@@ -122,7 +122,7 @@ class SearchService:
         allowed = self._allowed(colour)
         query = self.image_encoder.encode_images([image])
         timer.lap("encode")
-        scores, ids = self.image_index.search(query, min(k, MAX_K), allowed_ids=allowed)
+        scores, ids = self.image_index.search(query, min(k, MAX_K), allowed=allowed)
         timer.lap("search")
         return self._hits(scores, ids, timer)
 
@@ -131,7 +131,7 @@ class SearchService:
         allowed = self._allowed(colour)
         query = self.text_encoder.encode_texts([text])
         timer.lap("encode")
-        scores, ids = self.text_index.search(query, min(k, MAX_K), allowed_ids=allowed)
+        scores, ids = self.text_index.search(query, min(k, MAX_K), allowed=allowed)
         timer.lap("search")
         return self._hits(scores, ids, timer)
 
@@ -153,7 +153,7 @@ class SearchService:
             text_weight,
         )
         timer.lap("encode")
-        scores, ids = self.text_index.search(query, min(k, MAX_K), allowed_ids=allowed)
+        scores, ids = self.text_index.search(query, min(k, MAX_K), allowed=allowed)
         timer.lap("search")
         return self._hits(scores, ids, timer)
 
@@ -162,7 +162,7 @@ class SearchService:
         timer = _Timer()
         if colour not in COLOUR_NAMES:
             raise UnknownColourError(f"unknown colour {colour!r}")
-        ids = self.store.ids_with_colour(colour, COLOUR_MIN_FRACTION, limit=min(k, MAX_K))
+        ids = self.colours.best(colour, min(k, MAX_K))
         records = self.store.get_many(ids)
         hits = [
             SearchHit(id=r.id, score=r.colours.get(colour, 0.0), record=r)
