@@ -125,7 +125,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-def _to_response(result: SearchResult) -> SearchResponse:
+def _to_response(result: SearchResult, thumbs: str = "/thumbs") -> SearchResponse:
     return SearchResponse(
         results=[
             Hit(
@@ -134,7 +134,7 @@ def _to_response(result: SearchResult) -> SearchResponse:
                 filename=h.record.filename,
                 width=h.record.width,
                 height=h.record.height,
-                thumbnail_url=f"/thumbs/{h.id}.webp",
+                thumbnail_url=f"{thumbs}/{h.id}.webp",
                 caption=h.record.caption,
                 colours=h.record.colours,
                 author=h.record.author,
@@ -153,6 +153,7 @@ def create_app(
     settings = settings or Settings()
     limits = ImageLimits(max_bytes=settings.max_upload_bytes, max_pixels=settings.max_image_pixels)
     paths = CorpusPaths(settings.data_dir)
+    thumbs = settings.thumbnail_base_url.rstrip("/")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -253,7 +254,7 @@ def create_app(
         k: K = 12,
         colour: Colour | None = None,
     ) -> SearchResponse:
-        return _to_response(service(request).search_by_text(q.strip(), k=k, colour=colour))
+        return _to_response(service(request).search_by_text(q.strip(), k=k, colour=colour), thumbs)
 
     @app.post("/api/v1/search/image")
     async def search_image(
@@ -265,7 +266,7 @@ def create_app(
         # Read at most one byte past the limit, so an oversized upload is never held whole.
         data = await image.read(settings.max_upload_bytes + 1)
         decoded = load_image(data, limits)
-        return _to_response(service(request).search_by_image(decoded, k=k, colour=colour))
+        return _to_response(service(request).search_by_image(decoded, k=k, colour=colour), thumbs)
 
     @app.post("/api/v1/search/combined")
     async def search_combined(
@@ -281,12 +282,13 @@ def create_app(
         return _to_response(
             service(request).search_combined(
                 decoded, q.strip(), k=k, colour=colour, text_weight=text_weight
-            )
+            ),
+            thumbs,
         )
 
     @app.get("/api/v1/search/colour")
     def search_colour(request: Request, colour: Colour, k: K = 12) -> SearchResponse:
-        return _to_response(service(request).browse_colour(colour, k=k))
+        return _to_response(service(request).browse_colour(colour, k=k), thumbs)
 
     @app.get("/api/v1/images/{image_id}")
     def get_image(request: Request, image_id: int) -> Hit:
@@ -299,7 +301,7 @@ def create_app(
             filename=record.filename,
             width=record.width,
             height=record.height,
-            thumbnail_url=f"/thumbs/{record.id}.webp",
+            thumbnail_url=f"{thumbs}/{record.id}.webp",
             caption=record.caption,
             colours=record.colours,
             author=record.author,

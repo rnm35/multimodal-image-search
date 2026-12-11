@@ -19,6 +19,7 @@ data/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
 .terraform.lock.hcl.bak
 
 # Editors / OS

@@ -204,3 +204,11 @@ def test_service_is_built_once_per_app(corpus: Corpus) -> None:
         for _ in range(3):
             c.get("/api/v1/search/text", params={"q": "red"})
     assert built == [1]
+
+
+def test_thumbnails_can_come_from_a_cdn(corpus: Corpus) -> None:
+    with client_for(corpus, thumbnail_base_url="https://cdn.example/thumbs/") as c:
+        hits = c.get("/api/v1/search/text", params={"q": "red", "k": 2}).json()["results"]
+        assert all(h["thumbnail_url"] == f"https://cdn.example/thumbs/{h['id']}.webp" for h in hits)
+        one = c.get(f"/api/v1/images/{hits[0]['id']}").json()
+        assert one["thumbnail_url"].startswith("https://cdn.example/thumbs/")

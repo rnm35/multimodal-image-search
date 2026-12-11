@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # Seconds between checks for newly published index versions; 0 = never (the corpus is
     # baked into the deployed image, so it only changes with a new deployment).
     index_poll_seconds: float = Field(default=0, ge=0)
+    # Where clients fetch thumbnails: this service's /thumbs route by default, or a CDN
+    # (CloudFront in front of S3) when the API host should not serve files.
+    thumbnail_base_url: str = "/thumbs"
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

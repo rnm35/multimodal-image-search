@@ -1,6 +1,6 @@
-# Phase 1 deploy spike: the API container on Lambda behind a Function URL. Throwaway by
-# design; it exists to measure cold start, image size and the 6 MB body limit before
-# Phase 6 builds the real stack (CloudFront, S3, DynamoDB, custom domain).
+# Deploy spike: the API container on Lambda behind a Function URL, with thumbnails on S3
+# behind CloudFront (corpus.tf). Throwaway by design; it exists to measure cold start,
+# memory and limits before Phase 8 builds the real stack (custom domain, CI deploys).
 
 terraform {
   required_version = ">= 1.10"
@@ -95,7 +95,11 @@ resource "aws_lambda_function" "api" {
   memory_size   = var.memory_mb
   timeout       = 120
   environment {
-    variables = { AWS_LWA_ASYNC_INIT = "true" }
+    variables = {
+      AWS_LWA_ASYNC_INIT = "true"
+      # Thumbnails come from CloudFront (corpus.tf), not from the function.
+      IMGSEARCH_THUMBNAIL_BASE_URL = "https://${aws_cloudfront_distribution.thumbs.domain_name}/thumbs"
+    }
   }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any
   # (their whole account limit then acts as the cap): pass -1 there.

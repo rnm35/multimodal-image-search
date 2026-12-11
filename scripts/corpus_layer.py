@@ -1,6 +1,7 @@
 """Pack a built corpus as an image layer, for `crane append`.
 
 uv run python scripts/corpus_layer.py data/pilot layer.tar
+uv run python scripts/corpus_layer.py data/train200k layer.tar --no-thumbs   # thumbs on S3
 """
 
 from __future__ import annotations
@@ -28,12 +29,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--no-thumbs", action="store_true", help="leave thumbnails out (served from S3)"
+    )
     args = parser.parse_args()
     with tarfile.open(args.output, "w") as tar:
         # Lambda rejects a layer whose files have no entry for their parent directories.
         for parent in ("app", "app/data", "app/data/indexes"):
             add_directory(tar, parent)
-        for name in ("metadata.sqlite", "colours.npz", "thumbs"):
+        for name in ("metadata.sqlite", "colours.npz", *(() if args.no_thumbs else ("thumbs",))):
             tar.add(args.corpus / name, arcname=f"app/data/{name}", filter=normalise)
         # Only the active version of each index (older ones are for rollback on this machine).
         for encoder in sorted((args.corpus / "indexes").iterdir()):
