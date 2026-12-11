@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from apps.api.main import create_app
-from imgsearch.bulk import openimages
+from imgsearch.bulk import embed, openimages
 from imgsearch.bulk.assemble import MAX_HASH_BITS, assemble, duplicates, load_shards
 from imgsearch.bulk.embed import Failure, Prepared, difference_hash, prepare, process_shard
 from imgsearch.bulk.openimages import (
@@ -217,6 +217,48 @@ def test_finished_shards_are_skipped_and_unfinished_ones_redone(shards_out: Path
         np.testing.assert_array_equal(np.load(shards_out / "shards" / "00000.npy"), before)
         with pytest.raises(ValueError, match="not other"):
             process_shard(0, entries, shards_out, shards_out, FakeTextEncoder("other"), pool)
+
+
+def test_embed_manifest_discards_originals_and_resumes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fetched: list[str] = []
+
+    def fake_fetch(e: Any, folder: Path) -> Path:
+        path = folder / f"{e.id}.jpg"
+        if not path.exists():
+            fetched.append(e.id)
+            path.write_bytes(image_bytes(solid(e.id)))
+        return path
+
+    monkeypatch.setattr(embed, "fetch", fake_fetch)
+    monkeypatch.setattr(embed, "ProcessPoolExecutor", ThreadPoolExecutor)
+    raw, out = tmp_path / "raw", tmp_path / "out"
+    entries = [entry(n) for n in COLOURS]
+
+    def run() -> list[dict[str, Any]]:
+        return embed.embed_manifest(
+            entries, raw, out, FakeTextEncoder(), workers=2, shard_size=2, discard_originals=True
+        )
+
+    first = run()
+    assert sum(s["ok"] for s in first) == len(COLOURS)
+    assert sorted(fetched) == sorted(COLOURS)
+    assert list(raw.iterdir()) == []
+    assert run() == first
+    assert len(fetched) == len(COLOURS)  # nothing downloaded again
+
+
+def test_network_outage_does_not_finish_a_shard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offline(*_: object) -> Path:
+        raise FetchError("offline")
+
+    monkeypatch.setattr(embed, "fetch", offline)
+    with ThreadPoolExecutor(1) as pool, pytest.raises(embed.TooManyFailuresError):
+        process_shard(0, [entry("a")], tmp_path / "raw", tmp_path, FakeTextEncoder(), pool)
+    assert not (tmp_path / "shards" / "00000.json").exists()
 
 
 def test_unfinished_shards_are_not_loaded(shards_out: Path) -> None:

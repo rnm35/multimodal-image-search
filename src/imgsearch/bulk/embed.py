@@ -19,8 +19,9 @@ import hashlib
 import json
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from ..images import ImageError, ImageLimits, load_image, make_thumbnail
 from .openimages import Entry, FetchError, fetch
 
 SHARD_SIZE = 1000
+MAX_FAILED_DOWNLOADS = 0.1  # share of a shard; about 0 is normal
 MODEL_SIZE = 224
 THUMB_SIZE = 256
 LARGE_SIZE = 512
@@ -49,6 +51,10 @@ class Prepared:
 class Failure:
     id: str
     reason: str
+
+
+class TooManyFailuresError(RuntimeError):
+    pass
 
 
 def difference_hash(image: Image.Image) -> str:
@@ -97,6 +103,21 @@ def _jsonl(rows: Sequence[dict[str, Any]]) -> bytes:
     return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode()
 
 
+def fetch_all(entries: Sequence[Entry], raw: Path, fetchers: int = 16) -> list[Failure | None]:
+    """Download the images that are not in `raw` yet; a Failure for each that could not be."""
+    raw.mkdir(parents=True, exist_ok=True)
+
+    def fetch_one(entry: Entry) -> Failure | None:
+        try:
+            fetch(entry, raw)
+        except FetchError as exc:
+            return Failure(entry.id, f"download: {exc}")
+        return None
+
+    with ThreadPoolExecutor(fetchers) as threads:
+        return list(threads.map(fetch_one, entries))
+
+
 def process_shard(
     number: int,
     entries: Sequence[Entry],
@@ -117,19 +138,13 @@ def process_shard(
         return stats
     for folder in ("shards", "thumbs", "large"):
         (out / folder).mkdir(parents=True, exist_ok=True)
-    raw.mkdir(parents=True, exist_ok=True)
-
-    def fetch_one(entry: Entry) -> Failure | None:
-        try:
-            fetch(entry, raw)
-        except FetchError as exc:
-            return Failure(entry.id, f"download: {exc}")
-        return None
 
     start = time.perf_counter()
-    with ThreadPoolExecutor(fetchers) as threads:
-        fetched = list(threads.map(fetch_one, entries))
+    fetched = fetch_all(entries, raw, fetchers)
     failures = [f for f in fetched if f is not None]
+    if len(failures) > MAX_FAILED_DOWNLOADS * len(entries):
+        # A network problem, not missing images: do not record them all as failed.
+        raise TooManyFailuresError(f"shard {number}: {len(failures)} downloads failed")
     present = [e for e, f in zip(entries, fetched, strict=True) if f is None]
     fetch_s = time.perf_counter() - start
 
@@ -175,12 +190,26 @@ def embed_manifest(
     *,
     workers: int = 4,
     shard_size: int = SHARD_SIZE,
+    discard_originals: bool = False,
     log: Callable[[str], None] = lambda _: None,
 ) -> list[dict[str, Any]]:
+    """Process every shard, downloading the next one meanwhile. `discard_originals` deletes
+    each downloaded image once its shard is finished."""
+    shards = [entries[i : i + shard_size] for i in range(0, len(entries), shard_size)]
+    todo = [n for n in range(len(shards)) if not (out / "shards" / f"{n:05d}.json").exists()]
+    following = dict(pairwise(todo))
+    downloads: dict[int, Future[Any]] = {}
     stats: list[dict[str, Any]] = []
-    with ProcessPoolExecutor(workers) as pool:
-        for number, start in enumerate(range(0, len(entries), shard_size)):
-            shard = entries[start : start + shard_size]
+    with ProcessPoolExecutor(workers) as pool, ThreadPoolExecutor(1) as background:
+        for number, shard in enumerate(shards):
+            if number in downloads:
+                downloads.pop(number).result()
+            upcoming = following.get(number)
+            if upcoming is not None:
+                downloads[upcoming] = background.submit(fetch_all, shards[upcoming], raw)
             stats.append(process_shard(number, shard, raw, out, encoder, pool))
+            if discard_originals:
+                for entry in shard:
+                    (raw / f"{entry.id}.jpg").unlink(missing_ok=True)
             log(json.dumps(stats[-1]))
     return stats

@@ -90,6 +90,7 @@ def _build_embed(args: argparse.Namespace) -> int:
         args.out,
         text_encoder,
         workers=args.workers,
+        discard_originals=args.discard_originals,
         log=lambda line: print(line, file=sys.stderr, flush=True),
     )
     return 0
@@ -192,6 +193,9 @@ def main(argv: list[str] | None = None) -> int:
     embed = build.add_parser("embed", help="download and embed a manifest (resumable)")
     embed.add_argument("--out", type=Path, required=True)
     embed.add_argument("--workers", type=int, default=4)
+    embed.add_argument(
+        "--discard-originals", action="store_true", help="delete each image once processed"
+    )
     embed.set_defaults(func=_build_embed)
     asm = build.add_parser("assemble", help="build a searchable corpus from the shards")
     asm.add_argument("--out", type=Path, required=True, help="the folder given to `embed`")
