@@ -55,6 +55,45 @@ Unexpected errors return a generic 500 and are logged with the request id
 - **Idempotent ingest.** Files are deduplicated by SHA-256. Index and thumbnail writes
   are atomic (`os.replace`), so a crash mid-run leaves a state the next run can repair.
 
+## Approximate search at 200,000 images
+
+The service still uses exact search. To choose an approximate index, I embedded the first
+200,000 Open Images V7 training photos (198,151 after removing 1,829 flagged as unsafe and
+20 duplicates). I then held out 5,000 of those photos as queries and added 5,000 COCO captions
+as text queries. Exact search over the remaining 193,151 vectors gives the right answers. Each
+FAISS index was swept over its main search setting:
+
+![Recall@10 against latency for each index type](docs/ann-200k.svg)
+
+| Index (setting) | Recall@10 (all) | Photos | Captions | p50 latency | p99 latency | Size |
+|---|---|---|---|---|---|---|
+| Exact (`IndexFlatIP`) | 1.000 | 1.000 | 1.000 | 25.2 ms | 29.0 ms | 593 MB |
+| **HNSW, M=32, efSearch=128** | **0.980** | 0.997 | 0.963 | **0.55 ms** | 0.83 ms | 646 MB |
+| HNSW, M=32, efSearch=256 | 0.991 | 0.999 | 0.982 | 1.02 ms | 1.69 ms | 646 MB |
+| HNSW, M=32, 8-bit vectors, efSearch=128 | 0.967 | 0.982 | 0.952 | 1.78 ms | 2.71 ms | 201 MB |
+| IVF, 1024 lists, nprobe=64 | 0.974 | 0.994 | 0.955 | 1.71 ms | 2.39 ms | 598 MB |
+| IVF-PQ, 96 bytes per vector, nprobe=128 | 0.614 | 0.670 | 0.558 | 1.90 ms | 2.30 ms | 24 MB |
+| IVF-PQ + refinement on full vectors, nprobe=128 | 0.912 | 0.955 | 0.868 | 1.98 ms | 2.58 ms | 617 MB |
+
+Latency is for one query at a time on 2 threads (about what Lambda gives a 3 GB function) on
+a desktop CPU, not on Lambda. All settings, throughput, build and load times are in
+[`eval/ann/train200k.json`](eval/ann/train200k.json).
+
+- **Chosen: HNSW with M=32 and efSearch=128.** It returns 98% of the exact top 10 about 46 times
+  faster than exact search, and uses about 9% more memory.
+- **Choose the setting for text queries.** Caption queries always score lower than photo
+  queries. At the lowest setting, HNSW finds 93% for photos but 77% for captions. Text vectors
+  sit away from the image vectors (the modality gap), so the graph's routes and the IVF
+  clusters, built from images, fit them less well. efSearch=128 is the lowest setting at
+  which captions pass 0.95.
+- **Compression is a memory decision.** At 1.7M images, full-precision HNSW would need about
+  5.6 GB (estimated, not measured), more than this Lambda function's 3 GB. 8-bit HNSW would
+  need about 1.7 GB, for 1.3 points of recall and about 3 times the latency. PQ at 96 bytes
+  loses too much on its own, and refining on full vectors brings back the full-size memory.
+  Cold-start times for each index on Lambda are not measured yet.
+
+Reproduce with `scripts/ann_bench.py` (results) and `scripts/ann_chart.py` (chart).
+
 ## Development
 
 ```bash
@@ -82,6 +121,9 @@ apps/api/        FastAPI app and a minimal temporary UI
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)
 infra/           Terraform: bootstrap (state, GitHub OIDC) and the deploy spike
+scripts/         benchmarks (approximate indexes) and packaging helpers
+eval/            committed benchmark results
+docs/            charts used in this README
 tools/           one-off scripts (reproducing the MSc defects)
 ```
 
