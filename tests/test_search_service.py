@@ -9,7 +9,7 @@ import faiss
 import numpy as np
 import pytest
 
-from imgsearch.index import FlatIndex
+from imgsearch.index import VectorIndex
 from imgsearch.metadata import MetadataStore, NewImage
 from imgsearch.search import CorpusInconsistentError, UnknownColourError
 
@@ -46,13 +46,13 @@ def test_index_is_loaded_once(corpus: Corpus, monkeypatch: pytest.MonkeyPatch) -
     """MSc bug 1: every image query built a new searcher, re-read the index from disk and
     could rebuild it inside the request."""
     loads: list[Path] = []
-    original = FlatIndex.load.__func__  # type: ignore[attr-defined]
+    original = VectorIndex.load.__func__  # type: ignore[attr-defined]
 
-    def counting_load(cls: type[FlatIndex], directory: Path) -> FlatIndex:
+    def counting_load(cls: type[VectorIndex], directory: Path) -> VectorIndex:
         loads.append(directory)
         return original(cls, directory)
 
-    monkeypatch.setattr(FlatIndex, "load", classmethod(counting_load))
+    monkeypatch.setattr(VectorIndex, "load", classmethod(counting_load))
     service = corpus.service()
     assert len(loads) == 2  # image index + text index, at startup
     for _ in range(5):

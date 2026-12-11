@@ -4,6 +4,8 @@ written to disk."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import re
 import uuid
@@ -27,6 +29,7 @@ from imgsearch.images import ImageError, ImageLimits, load_image
 from imgsearch.search import (
     DEFAULT_TEXT_WEIGHT,
     MAX_K,
+    CorpusInconsistentError,
     SearchResult,
     SearchService,
     UnknownColourError,
@@ -93,11 +96,29 @@ class Ready(BaseModel):
     images: int
     image_encoder: str
     text_encoder: str
+    index_versions: dict[str, str]
 
 
 def default_service_factory(settings: Settings) -> SearchService:
     image_encoder, text_encoder = make_encoders(settings)
-    return SearchService(CorpusPaths(settings.data_dir), image_encoder, text_encoder)
+    return SearchService(
+        CorpusPaths(settings.data_dir),
+        image_encoder,
+        text_encoder,
+        live=settings.index_poll_seconds > 0,
+    )
+
+
+async def _watch_indexes(service: SearchService, seconds: float) -> None:
+    """Switch to newly published index versions, checking every `seconds`."""
+    while True:
+        await asyncio.sleep(seconds)
+        try:
+            await asyncio.to_thread(service.reload)
+        except CorpusInconsistentError as exc:
+            log.warning("not switching index versions yet: %s", exc)
+        except Exception:
+            log.exception("index reload failed; still serving %s", service.versions)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -137,7 +158,16 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.service = service_factory(settings)
         log.info("loaded %d images", len(app.state.service))
+        watcher = None
+        if settings.index_poll_seconds > 0:
+            watcher = asyncio.create_task(
+                _watch_indexes(app.state.service, settings.index_poll_seconds)
+            )
         yield
+        if watcher is not None:
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watcher
 
     app = FastAPI(
         title="Multimodal Image Search",
@@ -213,6 +243,7 @@ def create_app(
             images=len(svc),
             image_encoder=svc.image_encoder.name,
             text_encoder=svc.text_encoder.name,
+            index_versions=svc.versions,
         )
 
     @app.get("/api/v1/search/text")

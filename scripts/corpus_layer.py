@@ -18,6 +18,12 @@ def normalise(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info
 
 
+def add_directory(tar: tarfile.TarFile, name: str) -> None:
+    info = tarfile.TarInfo(name)
+    info.type = tarfile.DIRTYPE
+    tar.addfile(normalise(info))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("corpus", type=Path)
@@ -25,12 +31,27 @@ def main() -> None:
     args = parser.parse_args()
     with tarfile.open(args.output, "w") as tar:
         # Lambda rejects a layer whose files have no entry for their parent directories.
-        for parent in ("app", "app/data"):
-            info = tarfile.TarInfo(parent)
-            info.type = tarfile.DIRTYPE
-            tar.addfile(normalise(info))
-        for name in ("metadata.sqlite", "colours.npz", "indexes", "thumbs"):
+        for parent in ("app", "app/data", "app/data/indexes"):
+            add_directory(tar, parent)
+        for name in ("metadata.sqlite", "colours.npz", "thumbs"):
             tar.add(args.corpus / name, arcname=f"app/data/{name}", filter=normalise)
+        # Only the active version of each index (older ones are for rollback on this machine).
+        for encoder in sorted((args.corpus / "indexes").iterdir()):
+            arc = f"app/data/indexes/{encoder.name}"
+            add_directory(tar, arc)
+            pointer = encoder / "CURRENT"
+            if pointer.is_file():
+                version = pointer.read_text(encoding="utf-8").strip()
+                tar.add(pointer, arcname=f"{arc}/CURRENT", filter=normalise)
+                add_directory(tar, f"{arc}/versions")
+                tar.add(
+                    encoder / "versions" / version,
+                    arcname=f"{arc}/versions/{version}",
+                    filter=normalise,
+                )
+            else:  # written before versioning
+                for file in sorted(encoder.iterdir()):
+                    tar.add(file, arcname=f"{arc}/{file.name}", filter=normalise)
 
 
 if __name__ == "__main__":

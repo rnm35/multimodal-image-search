@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     max_image_pixels: int = Field(default=40_000_000, gt=0)
     cors_origins: list[str] = Field(default_factory=list[str])
     device: str = "cpu"
+    # Seconds between checks for newly published index versions; 0 = never (the corpus is
+    # baked into the deployed image, so it only changes with a new deployment).
+    index_poll_seconds: float = Field(default=0, ge=0)
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

@@ -43,12 +43,16 @@ def upload(client: TestClient, data: bytes, **form: str):  # return type: TestCl
 
 def test_health_and_ready(client: TestClient) -> None:
     assert client.get("/healthz").json() == {"status": "ok"}
-    assert client.get("/readyz").json() == {
+    ready = client.get("/readyz").json()
+    versions = ready.pop("index_versions")
+    assert ready == {
         "status": "ready",
         "images": 10,
         "image_encoder": "fake-image",
         "text_encoder": "fake-text",
     }
+    assert set(versions) == {"fake-image", "fake-text"}
+    assert all(v.endswith("-flat-10") for v in versions.values())
 
 
 def test_text_search(client: TestClient) -> None:

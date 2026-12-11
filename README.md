@@ -2,8 +2,10 @@
 
 Search a photo collection by example image, by natural-language description, or by
 dominant colour. One SigLIP 2 ViT-B/16 model embeds both images and text, so both kinds of
-search share one exact FAISS inner-product index with stable ids. Colour filters are applied
-inside the index search, not after it.
+search share one FAISS inner-product index with stable ids: exact, or an HNSW graph for large
+collections. Colour filters are applied inside the index search, not after it. Images can be
+added and removed while the service runs; it switches to each new index version without a
+restart.
 
 This is a rebuild of my MSc project (the original is kept at the git tag `msc-final`).
 The rebuild is going in phases: Phase 1 (this state) fixes correctness and security and
@@ -33,7 +35,7 @@ ONNX Runtime, without PyTorch. Ingest can be resumed: re-running it skips images
 | `POST` | `/api/v1/search/combined` | photo plus text ("like this, but on a beach"): `image`, `q`, optional `text_weight`, `k`, `colour` |
 | `GET` | `/api/v1/search/colour?colour=&k=` | browse by dominant colour |
 | `GET` | `/api/v1/images/{id}` | one image's metadata |
-| `GET` | `/healthz`, `/readyz` | liveness, readiness (corpus size, encoder names) |
+| `GET` | `/healthz`, `/readyz` | liveness, readiness (corpus size, encoder names, index versions) |
 
 Every error has the same shape, `{"error": {"code": "...", "message": "..."}}`.
 Unexpected errors return a generic 500 and are logged with the request id
@@ -54,10 +56,40 @@ Unexpected errors return a generic 500 and are logged with the request id
   EXIF orientation.
 - **Idempotent ingest.** Files are deduplicated by SHA-256. Index and thumbnail writes
   are atomic (`os.replace`), so a crash mid-run leaves a state the next run can repair.
+- **Versioned indexes.** Every index build is a new, never-modified version folder; a
+  `CURRENT` pointer file, replaced atomically, says which one is live. With
+  `IMGSEARCH_INDEX_POLL_SECONDS` set, the service checks the pointer, loads the new version
+  beside the old one, checks it against the metadata and switches in one assignment. A query
+  in flight finishes on the version it started with. A half-finished update (the index and
+  the metadata disagree) is not picked up, and the old version keeps serving.
+
+## Updating the collection
+
+```bash
+uv run imgsearch ingest more/photos/         # add: published as a new index version
+uv run imgsearch remove 1042 1043            # remove: index first, then metadata and thumbnails
+uv run imgsearch index build --kind hnsw     # rebuild as HNSW (M=32, efSearch=128 by default)
+uv run imgsearch index list                  # versions, * = active
+uv run imgsearch index rollback              # back to the previously active version
+```
+
+An HNSW graph takes new images without a rebuild. FAISS cannot delete from a graph, so
+removed images are tombstones that the search skips. Removed ids are never reused, so a stale
+index entry or thumbnail can never show a different picture. At 200k images
+([`eval/ann/updates-200k.json`](eval/ann/updates-200k.json), `scripts/update_bench.py`):
+
+- **Adding** 39,531 images (20%) to a graph built from the other 80% took 0.45 s per 1,000,
+  and recall@10 was the same as a graph built in one go (0.980).
+- **Removing** keeps recall (the search widens to make up for tombstones) but costs latency:
+  1.12 ms with 5% removed, 1.28 ms with 30%, 1.55 ms with 50%, against 0.71-0.95 ms after a
+  rebuild. Removal therefore rebuilds the graph once 30% of it is tombstones (about a minute
+  at 200k).
+- **Switching versions** in the running service took 0.4 s at 200k (load, id check and
+  colour filter, files already in the OS cache); the check for a new version takes 0.3 ms.
 
 ## Approximate search at 200,000 images
 
-The service still uses exact search. To choose an approximate index, I embedded the first
+To choose an approximate index, I embedded the first
 200,000 Open Images V7 training photos (198,151 after removing 1,829 flagged as unsafe and
 20 duplicates). I then held out 5,000 of those photos as queries and added 5,000 COCO captions
 as text queries. Exact search over the remaining 193,151 vectors gives the right answers. Each
@@ -93,6 +125,14 @@ a desktop CPU, not on Lambda. All settings, throughput, build and load times are
   Cold-start times for each index on Lambda are not measured yet.
 
 Reproduce with `scripts/ann_bench.py` (results) and `scripts/ann_chart.py` (chart).
+
+**Filters need their own treatment.** At efSearch=128, a colour filter starves the graph
+search: with purple (1% of images) it found only 53% of the exact top 10. The index now
+widens the search in proportion to the share the filter leaves (efSearch / share, up to
+2048), or scans the allowed vectors exactly when that is cheaper (measured: one unit of
+efSearch costs about as much as scanning 8 vectors). Over all 12 colours at 200k, recall@10
+is 0.985 or better (1.000 for the four scanned colours), at 1.4-6.5 ms per query against
+1.0-25.6 ms for exact filtered search.
 
 ## Development
 

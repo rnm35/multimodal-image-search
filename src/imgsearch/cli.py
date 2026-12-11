@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 from .config import Settings, make_encoders
-from .corpus import CorpusPaths, ingest_folder
+from .corpus import CorpusPaths, ingest_folder, remove_images
 from .encoders.base import ImageEncoder
+from .index import IndexSpec, build_index, live_vectors, spec_of
 
 
 def _msc_captions(db_path: Path) -> dict[str, str]:
@@ -49,6 +50,85 @@ def _ingest(args: argparse.Namespace) -> int:
     )
     for name, code in report.rejected:
         print(f"  rejected {name}: {code}")
+    return 0
+
+
+def _spec(args: argparse.Namespace) -> IndexSpec:
+    return IndexSpec(
+        kind=args.kind,
+        m=args.m,
+        ef_construction=args.ef_construction,
+        ef_search=args.ef_search,
+        sq8=args.sq8,
+    )
+
+
+def _add_spec_arguments(parser: argparse.ArgumentParser, *, kind_default: str | None) -> None:
+    default = IndexSpec()
+    parser.add_argument("--kind", choices=["flat", "hnsw"], default=kind_default)
+    parser.add_argument("--m", type=int, default=default.m, help="HNSW links per node")
+    parser.add_argument("--ef-construction", type=int, default=default.ef_construction)
+    parser.add_argument("--ef-search", type=int, default=default.ef_search)
+    parser.add_argument("--sq8", action="store_true", help="HNSW over 8-bit vectors")
+
+
+def _index_list(args: argparse.Namespace) -> int:
+    paths = CorpusPaths(args.data_dir)
+    for name in paths.encoders():
+        store = paths.index_store(name)
+        current = store.current()
+        print(name)
+        for version in store.versions():
+            info = json.loads((store.version_dir(version) / "index.json").read_text("utf-8"))
+            mark = "*" if version == current else " "
+            params = info.get("params", {})
+            print(f"  {mark} {version}  {info['kind']}  {info['count']} vectors  {params}")
+    return 0
+
+
+def _index_build(args: argparse.Namespace) -> int:
+    """Rebuild each encoder's current index, as another kind or (with no --kind) as the same
+    kind, which also drops tombstones. The new version is activated unless --no-activate."""
+    import time
+
+    paths = CorpusPaths(args.data_dir)
+    for name in paths.encoders():
+        store = paths.index_store(name)
+        current = store.load()
+        if spec_of(current).sq8 and not (args.kind == "hnsw" and args.sq8):
+            print(
+                f"{name}: refusing to rebuild from 8-bit vectors at full precision", file=sys.stderr
+            )
+            return 1
+        spec = _spec(args) if args.kind else spec_of(current)
+        ids, vectors = live_vectors(current)
+        start = time.perf_counter()
+        index = build_index(spec, name, current.dim, ids, vectors)
+        seconds = time.perf_counter() - start
+        version = store.publish(index, activate=not args.no_activate)
+        store.prune()
+        state = "active" if not args.no_activate else "not active"
+        print(f"{name}: {version} ({len(index)} vectors, built in {seconds:.1f} s, {state})")
+    return 0
+
+
+def _index_activate(args: argparse.Namespace) -> int:
+    paths = CorpusPaths(args.data_dir)
+    for name in paths.encoders():
+        paths.index_store(name).activate(args.version)
+    return 0
+
+
+def _index_rollback(args: argparse.Namespace) -> int:
+    paths = CorpusPaths(args.data_dir)
+    for name in paths.encoders():
+        print(f"{name}: now {paths.index_store(name).rollback()}")
+    return 0
+
+
+def _remove(args: argparse.Namespace) -> int:
+    removed = remove_images(CorpusPaths(args.data_dir), args.ids)
+    print(f"removed {removed} of {len(set(args.ids))} images")
     return 0
 
 
@@ -102,7 +182,12 @@ def _build_assemble(args: argparse.Namespace) -> int:
 
     _, encoder = make_encoders(Settings())
     report = assemble(
-        load_shards(args.out), args.out, CorpusPaths(args.data_dir), encoder, unsafe_screen(encoder)
+        load_shards(args.out),
+        args.out,
+        CorpusPaths(args.data_dir),
+        encoder,
+        unsafe_screen(encoder),
+        _spec(args),
     )
     print(json.dumps(report, indent=2))
     return 0
@@ -173,6 +258,30 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--msc-db", type=Path, help="import captions from the MSc SQLite database")
     ingest.set_defaults(func=_ingest)
 
+    remove = sub.add_parser("remove", help="remove images from the corpus by id")
+    remove.add_argument("ids", type=int, nargs="+")
+    remove.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    remove.set_defaults(func=_remove)
+
+    idx = sub.add_parser("index", help="build, list and switch index versions").add_subparsers(
+        dest="index_command", required=True
+    )
+    listing = idx.add_parser("list", help="list versions (* = active)")
+    listing.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    listing.set_defaults(func=_index_list)
+    rebuild = idx.add_parser("build", help="build a new version from the active one")
+    rebuild.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    _add_spec_arguments(rebuild, kind_default=None)
+    rebuild.add_argument("--no-activate", action="store_true")
+    rebuild.set_defaults(func=_index_build)
+    activate = idx.add_parser("activate", help="switch to a version")
+    activate.add_argument("version")
+    activate.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    activate.set_defaults(func=_index_activate)
+    rollback = idx.add_parser("rollback", help="switch back to the previously active version")
+    rollback.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    rollback.set_defaults(func=_index_rollback)
+
     serve = sub.add_parser("serve", help="run the API locally")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
@@ -200,6 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     asm = build.add_parser("assemble", help="build a searchable corpus from the shards")
     asm.add_argument("--out", type=Path, required=True, help="the folder given to `embed`")
     asm.add_argument("--data-dir", type=Path, required=True, help="where to write the corpus")
+    _add_spec_arguments(asm, kind_default="flat")
     asm.set_defaults(func=_build_assemble)
 
     from .eval.datasets import CAPTION_DATASETS, IMAGE_DATASETS

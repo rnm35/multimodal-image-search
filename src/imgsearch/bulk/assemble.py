@@ -21,7 +21,7 @@ import numpy.typing as npt
 from ..colour_index import ColourIndex
 from ..corpus import CorpusPaths
 from ..encoders.base import TextEncoder, Vectors, l2_normalise
-from ..index import FlatIndex
+from ..index import IndexSpec, build_index
 from ..metadata import MetadataStore, NewImage
 
 # Two images are duplicates if their perceptual hashes nearly match and their vectors agree.
@@ -97,6 +97,7 @@ def assemble(
     paths: CorpusPaths,
     encoder: TextEncoder,
     unsafe: Callable[[Vectors], Bools],
+    spec: IndexSpec | None = None,
 ) -> dict[str, Any]:
     """Write a new corpus to `paths`. Ids follow the order of the manifest."""
     if paths.metadata.exists():
@@ -126,9 +127,14 @@ def assemble(
     for id_, i in zip(ids, keep, strict=True):
         source = out / "thumbs" / f"{shards.records[i]['id']}.webp"
         shutil.copyfile(source, paths.thumb(id_))
-    index = FlatIndex(encoder=encoder.name, dim=encoder.dim)
-    index.add(np.array(ids, dtype=np.int64), shards.vectors[keep])
-    index.save(paths.index_dir(encoder.name))
+    index = build_index(
+        spec or IndexSpec(),
+        encoder.name,
+        encoder.dim,
+        np.array(ids, dtype=np.int64),
+        shards.vectors[keep],
+    )
+    paths.index_store(encoder.name).publish(index)
     ColourIndex.build(store).save(paths.colours)
     reasons = Counter(f["reason"].split(":")[0] for f in shards.failures)
     return {

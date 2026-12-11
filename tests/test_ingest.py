@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from imgsearch.corpus import CorpusPaths, ingest_folder
-from imgsearch.index import FlatIndex
 from imgsearch.metadata import MetadataStore
 
 from .conftest import (
@@ -24,7 +23,10 @@ N_IMAGES = 10  # images written by write_default_images
 
 
 def index_ids(paths: CorpusPaths, encoder: str) -> list[int]:
-    index = FlatIndex.load(paths.index_dir(encoder))
+    store = paths.index_store(encoder)
+    if not store.exists():
+        return []
+    index = store.load()
     ids = np.array(MetadataStore(paths.metadata).all_ids(), dtype=np.int64)
     return ids[index.contains(ids)].tolist()
 
@@ -35,7 +37,7 @@ def test_ingest_builds_consistent_corpus(corpus: Corpus) -> None:
     assert len(ids) == N_IMAGES
     for encoder in ("fake-image", "fake-text"):
         assert index_ids(corpus.paths, encoder) == ids
-        assert len(FlatIndex.load(corpus.paths.index_dir(encoder))) == N_IMAGES
+        assert len(corpus.paths.index_store(encoder).load()) == N_IMAGES
     assert sorted(p.name for p in corpus.paths.thumbs.iterdir()) == sorted(f"{i}.webp" for i in ids)
 
 
@@ -51,7 +53,7 @@ def test_colliding_names_are_separate_images(corpus: Corpus) -> None:
     assert b.caption is None
     assert set(a.colours) == {"black", "white"}
     assert set(b.colours) == {"yellow", "blue"}
-    index = FlatIndex.load(corpus.paths.index_dir("fake-image"))
+    index = corpus.paths.index_store("fake-image").load()
     assert not np.allclose(index.reconstruct(a.id), index.reconstruct(b.id))
 
 
