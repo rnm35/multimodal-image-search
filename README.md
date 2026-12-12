@@ -122,7 +122,7 @@ a desktop CPU, not on Lambda. All settings, throughput, build and load times are
   5.6 GB (estimated, not measured), more than this Lambda function's 3 GB. 8-bit HNSW would
   need about 1.7 GB, for 1.3 points of recall and about 3 times the latency. PQ at 96 bytes
   loses too much on its own, and refining on full vectors brings back the full-size memory.
-  Cold-start times for each index on Lambda are not measured yet.
+  On Lambda at 200k (next section) full-size HNSW fits easily, so it is the one deployed.
 
 Reproduce with `scripts/ann_bench.py` (results) and `scripts/ann_chart.py` (chart).
 
@@ -133,6 +133,32 @@ widens the search in proportion to the share the filter leaves (efSearch / share
 efSearch costs about as much as scanning 8 vectors). Over all 12 colours at 200k, recall@10
 is 0.985 or better (1.000 for the four scanned colours), at 1.4-6.5 ms per query against
 1.0-25.6 ms for exact filtered search.
+
+## On AWS Lambda at 200,000 images
+
+The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
+the 200k corpus baked into the image, and serves thumbnails from S3 through CloudFront. Each
+index was deployed in turn ([`eval/aws/lambda-200k.json`](eval/aws/lambda-200k.json)):
+
+| Index | Search (server, p50) | Filtered search, purple / orange / grey | Fresh start | First load of a new image | Process memory |
+|---|---|---|---|---|---|
+| Exact | 134 ms | 18 / 44 / 76 ms | 9.0-21.5 s | 47 s | 1.48 GB |
+| **HNSW, M=32, efSearch=128** | **4.9 ms** | 3.1 / 11.3 / 5.6 ms | 9.8-11.2 s | 85 s | 1.53 GB |
+| HNSW, 8-bit vectors | 4.7 ms | 9.8 / 11.0 / 5.7 ms | 7.7-8.5 s | 26 s | 1.16 GB |
+
+- On Lambda's two vCPUs exact search takes 134 ms, 28 times longer than HNSW, and it also slows
+  text encoding (181 ms against 106 ms), since both compete for the same cores.
+- A fresh start (new environment, image already cached) costs 8-11 s with either HNSW; the first
+  request after deploying a new image waits for Lambda to fetch it, which takes longest for the
+  biggest index. The 8-bit index starts about 2.5 s faster.
+- Memory was measured locally: the model and runtime take 0.86 GB, and the full-size HNSW index
+  and metadata another 0.66 GB, well inside 3 GB. Lambda's own "Max Memory Used" read about
+  3,000 MB for every index, because it counts cached file pages, so it says nothing here.
+- Thumbnails from CloudFront: 20 requested at once all succeeded (~300 ms each from the UK). Served
+  by the function, 9 of 20 had been refused (429) by its concurrency limit. The bucket is
+  private; CloudFront may read only `thumbs/`.
+- End to end, a text search from the UK takes about 350 ms, of which about 235 ms is opening the
+  HTTPS connection and 110-120 ms is the server (encoding about 106 ms, search 5 ms).
 
 ## Development
 

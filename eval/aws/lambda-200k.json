@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-12",
+  "corpus": "Open Images V7 train, first 200,000 (198,151 indexed)",
+  "lambda": {"region": "eu-north-1", "memory_mb": 3008, "image": "fa549e8 + corpus layer (no thumbnails)"},
+  "client": "home broadband, UK; a new HTTPS connection per request (GET /healthz alone: 235 ms)",
+  "notes": [
+    "search_ms and encode_ms are the server's own timings (p50), 30 text queries; filtered rows are 10 queries each.",
+    "first_load_s: first request after deploying a new image (n=1). fresh_start_s: first request after a configuration change forces new environments, image already cached (n=3).",
+    "process_memory_gb: measured locally (Windows working set) after loading the model, index and metadata and running queries. Lambda's 'Max Memory Used' read about 3,000 MB for all three, as it counts cached file pages.",
+    "The first HNSW fresh start (42.9 s) ran before the image was cached on that host."
+  ],
+  "indexes": {
+    "exact": {"search_ms": 134.1, "encode_ms": 181, "filtered_search_ms": {"purple": 18.4, "orange": 44.4, "grey": 76.3},
+              "first_load_s": 46.9, "fresh_start_s": [9.0, 12.3, 21.5], "index_mb": 610, "process_memory_gb": 1.48},
+    "hnsw": {"params": {"m": 32, "ef_search": 128}, "search_ms": 4.85, "encode_ms": 106, "filtered_search_ms": {"purple": 3.1, "orange": 11.3, "grey": 5.6},
+             "first_load_s": 84.5, "fresh_start_s": [42.9, 11.2, 9.8], "index_mb": 664, "process_memory_gb": 1.53},
+    "hnsw_sq8": {"params": {"m": 32, "ef_search": 128, "sq8": true}, "search_ms": 4.73, "encode_ms": 108, "filtered_search_ms": {"purple": 9.8, "orange": 11.0, "grey": 5.7},
+                 "first_load_s": 25.7, "fresh_start_s": [8.5, 7.7, 7.9], "index_mb": 208, "process_memory_gb": 1.16}
+  },
+  "model_and_runtime_memory_gb": 0.86,
+  "thumbnails": {"source": "S3 via CloudFront", "parallel_20": "20 of 20 OK (from the function before: 9 of 20 refused with 429)", "p50_ms": 300,
+                 "upload": "198,151 files, 1.88 GB, 44 min from home broadband"}
+}
