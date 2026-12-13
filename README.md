@@ -119,10 +119,32 @@ a desktop CPU, not on Lambda. All settings, throughput, build and load times are
   clusters, built from images, fit them less well. efSearch=128 is the lowest setting at
   which captions pass 0.95.
 - **Compression is a memory decision.** At 1.7M images, full-precision HNSW would need about
-  5.6 GB (estimated, not measured), more than this Lambda function's 3 GB. 8-bit HNSW would
+  5.6 GB (estimated, not measured; the 500k measurement below fits a straight line), more than this Lambda function's 3 GB. 8-bit HNSW would
   need about 1.7 GB, for 1.3 points of recall and about 3 times the latency. PQ at 96 bytes
   loses too much on its own, and refining on full vectors brings back the full-size memory.
   On Lambda at 200k (next section) full-size HNSW fits easily, so it is the one deployed.
+
+**At 500,000 images** (the first 500,000 photos, 495,361 after removing 4,496 flagged as
+unsafe and 143 duplicates; 490,361 searched after holding out the same kinds of queries), the
+ranking is unchanged ([`eval/ann/train500k.json`](eval/ann/train500k.json)):
+
+| Index (setting) | Recall@10, 200k | Recall@10, 500k | Captions, 500k | p50 latency, 200k | p50 latency, 500k | Size, 500k |
+|---|---|---|---|---|---|---|
+| Exact (`IndexFlatIP`) | 1.000 | 1.000 | 1.000 | 25.2 ms | 58.8 ms | 1.51 GB |
+| **HNSW, M=32, efSearch=128** | **0.980** | **0.973** | 0.951 | **0.55 ms** | **0.57 ms** | 1.64 GB |
+| HNSW, M=32, efSearch=256 | 0.991 | 0.987 | 0.976 | 1.02 ms | 1.04 ms | 1.64 GB |
+| HNSW, M=32, 8-bit vectors, efSearch=128 | 0.967 | 0.959 | 0.940 | 1.78 ms | 1.88 ms | 510 MB |
+| IVF, 1024 lists, nprobe=64 | 0.974 | 0.981 | 0.966 | 1.71 ms | 3.88 ms | 1.51 GB |
+
+- With 2.5 times the images, exact search takes 2.3 times as long, while HNSW stays at about
+  0.56 ms and loses 0.7 points of recall: it is now about 100 times faster than exact search.
+  IVF with a fixed 1024 lists slows down in step with the data, as each list grows.
+- Caption recall at efSearch=128 is 0.951, just above the 0.95 bar; if larger collections push
+  it below, efSearch=256 keeps 0.976 at about 1 ms.
+- Index size grows linearly (3.3 KB per image for full-size HNSW, 1.0 KB for 8-bit), which
+  supports the 1.7M estimate above. With the model and runtime taking 0.86 GB, full-size HNSW
+  would reach Lambda's 3 GB at roughly 550k images (estimated); beyond that the 8-bit index
+  is the one to deploy.
 
 Reproduce with `scripts/ann_bench.py` (results) and `scripts/ann_chart.py` (chart).
 

@@ -25,6 +25,9 @@ import faiss  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import numpy.typing as npt
 
+from imgsearch.index import live_vectors
+from imgsearch.index_store import IndexStore
+
 F32 = npt.NDArray[np.float32]
 I64 = npt.NDArray[np.int64]
 
@@ -130,10 +133,8 @@ def main() -> None:
     args = parser.parse_args()
 
     (index_dir,) = (args.corpus / "indexes").iterdir()
-    stored = faiss.read_index(str(index_dir / "index.faiss"))
-    vectors = np.asarray(
-        faiss.downcast_index(stored.index).reconstruct_n(0, stored.ntotal), dtype=np.float32
-    )
+    # The active version (or the pre-versioning index), in insertion order.
+    _, vectors = live_vectors(IndexStore(index_dir).load())
     rng = np.random.default_rng(0)
     held_out = rng.choice(len(vectors), args.image_queries, replace=False)
     keep = np.ones(len(vectors), dtype=np.bool_)
