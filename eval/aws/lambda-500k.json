@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-13",
+  "corpus": "Open Images V7 train, first 500,000 (495,361 indexed)",
+  "lambda": {
+    "region": "eu-north-1",
+    "memory_mb": 3008,
+    "image": "fa549e8 + corpus layer (no thumbnails)"
+  },
+  "client": "home broadband, UK; a new HTTPS connection per request",
+  "notes": [
+    "Same method as lambda-200k.json. search_ms and encode_ms are the server's own p50 timings, 30 text queries; filtered rows are 10 queries each.",
+    "first_load_s: first request after deploying a new image (n=1; the full-size HNSW one included a 130 s client timeout and retry). fresh_start_s: first request after a configuration change forces new environments (n=3).",
+    "Lambda's init phase is capped at about 10 s: init_duration_ms reads 9.8 s for every fresh start, so loading continues into the first request.",
+    "process_memory_gb: peak working set measured locally after loading the model, index and metadata and running queries.",
+    "A local embedding job was running at idle priority during these measurements; it does not affect Lambda timings."
+  ],
+  "indexes": {
+    "hnsw": {
+      "params": {
+        "m": 32,
+        "ef_search": 128
+      },
+      "search_ms": 5.55,
+      "encode_ms": 108,
+      "filtered_search_ms": {
+        "purple": 7.1,
+        "orange": 8.7,
+        "grey": 3.2
+      },
+      "first_load_s": 199.4,
+      "fresh_start_s": [
+        13.4,
+        95.9,
+        17.0
+      ],
+      "index_mb": 1661,
+      "process_memory_gb": 2.51,
+      "recall_at_10_offline": 0.973
+    },
+    "hnsw_sq8": {
+      "params": {
+        "m": 32,
+        "ef_search": 128,
+        "sq8": true
+      },
+      "search_ms": 5.47,
+      "encode_ms": 107,
+      "filtered_search_ms": {
+        "purple": 15.6,
+        "orange": 10.0,
+        "grey": 6.1
+      },
+      "first_load_s": 45.8,
+      "fresh_start_s": [
+        26.7,
+        9.7,
+        16.6
+      ],
+      "index_mb": 519,
+      "process_memory_gb": 1.42,
+      "recall_at_10_offline": 0.959
+    }
+  },
+  "model_and_runtime_memory_gb": 0.86,
+  "metadata_mb": 196,
+  "live_after_test": "hnsw",
+  "thumbnails": {
+    "s3_objects": 495361,
+    "parallel_20_status": {
+      "200": 20
+    },
+    "parallel_20_p50_ms_first": 274,
+    "parallel_20_p50_ms_again": 236,
+    "includes_new_ids": true,
+    "example": "thumbs/445431.webp"
+  }
+}

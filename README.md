@@ -156,11 +156,11 @@ efSearch costs about as much as scanning 8 vectors). Over all 12 colours at 200k
 is 0.985 or better (1.000 for the four scanned colours), at 1.4-6.5 ms per query against
 1.0-25.6 ms for exact filtered search.
 
-## On AWS Lambda at 200,000 images
+## On AWS Lambda
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
 the 200k corpus baked into the image, and serves thumbnails from S3 through CloudFront. Each
-index was deployed in turn ([`eval/aws/lambda-200k.json`](eval/aws/lambda-200k.json)):
+index was deployed in turn. At 200,000 images ([`eval/aws/lambda-200k.json`](eval/aws/lambda-200k.json)):
 
 | Index | Search (server, p50) | Filtered search, purple / orange / grey | Fresh start | First load of a new image | Process memory |
 |---|---|---|---|---|---|
@@ -181,6 +181,25 @@ index was deployed in turn ([`eval/aws/lambda-200k.json`](eval/aws/lambda-200k.j
   private; CloudFront may read only `thumbs/`.
 - End to end, a text search from the UK takes about 350 ms, of which about 235 ms is opening the
   HTTPS connection and 110-120 ms is the server (encoding about 106 ms, search 5 ms).
+
+**At 500,000 images** (495,361 indexed), the same two HNSW indexes on the same function
+([`eval/aws/lambda-500k.json`](eval/aws/lambda-500k.json)):
+
+| Index | Search (server, p50) | Filtered search, purple / orange / grey | Fresh start | First load of a new image | Process memory | Recall@10 (offline) |
+|---|---|---|---|---|---|---|
+| **HNSW, M=32, efSearch=128** | **5.6 ms** | 7.1 / 8.7 / 3.2 ms | 13.4-95.9 s | 199 s | 2.51 GB | 0.973 |
+| HNSW, 8-bit vectors | 5.5 ms | 15.6 / 10.0 / 6.1 ms | 9.7-26.7 s | 46 s | 1.42 GB | 0.959 |
+
+- Search time barely moves from 200k to 500k (4.9 to 5.6 ms); start-up is what grows. The
+  full-size index is 1.66 GB, and the first request after deploying it waited 199 s (one client
+  timeout and retry included). One of three fresh starts took 96 s.
+- Lambda caps its init phase at about 10 s, so loading the index continues into the first
+  request; at this size that request can time out.
+- The full-size index still fits (2.51 GB of 3 GB); by the straight-line estimate above it stops
+  fitting at roughly 550k images. The 8-bit index is a third the size, starts 4 times faster
+  after a deploy, and loses 0.014 recall.
+- All 495,361 thumbnails are on S3; 20 loaded at once from CloudFront all succeeded (p50 about
+  240-270 ms from the UK), including newly added photos.
 
 ## Development
 
