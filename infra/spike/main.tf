@@ -118,6 +118,8 @@ resource "aws_lambda_function" "api" {
       },
       # The API becomes a router: it encodes queries and sends them to every shard.
       var.shards > 0 ? { IMGSEARCH_SHARDS = jsonencode([for name in local.shard_names : "lambda:${name}"]) } : {},
+      # Captions come from the caption function (caption.tf).
+      local.caption ? { IMGSEARCH_CAPTION = "lambda:${var.project}-caption" } : {},
     )
   }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any

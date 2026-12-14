@@ -216,8 +216,11 @@ SERVING_MODEL = "siglip2-vit-b-16-vocab8"
 
 
 def _export_onnx(args: argparse.Namespace) -> int:
-    from .export import export_siglip2, shrink_vocabulary
+    from .export import export_blip, export_siglip2, shrink_vocabulary
 
+    if args.blip:
+        export_blip(args.models_dir / "blip-base")
+        return 0
     export_siglip2(args.models_dir / "siglip2-vit-b-16")
     shrink_vocabulary(args.models_dir / "siglip2-vit-b-16", args.models_dir / SERVING_MODEL)
     return 0
@@ -381,8 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(func=_serve)
 
-    export = sub.add_parser("export-onnx", help="export SigLIP 2 to ONNX")
+    export = sub.add_parser("export-onnx", help="export SigLIP 2 (or BLIP) to ONNX")
     export.add_argument("--models-dir", type=Path, default=Settings().models_dir)
+    export.add_argument("--blip", action="store_true", help="export the BLIP caption model")
     export.set_defaults(func=_export_onnx)
 
     build = sub.add_parser("build", help="build a large corpus").add_subparsers(

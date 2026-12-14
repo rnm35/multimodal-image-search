@@ -248,9 +248,9 @@ class ShardedIndex:
 # --- transports ---------------------------------------------------------------------------
 
 
-def http_transport(url: str, timeout: float = 30.0) -> Transport:
-    """POST each request as JSON to a shard's `/internal/v1/shard` endpoint."""
-    endpoint = url.rstrip("/") + "/internal/v1/shard"
+def http_transport(url: str, timeout: float = 30.0, path: str = "/internal/v1/shard") -> Transport:
+    """POST each request as JSON to a shard's (or another internal service's) endpoint."""
+    endpoint = url.rstrip("/") + path
 
     def call(request: dict[str, Any]) -> dict[str, Any]:
         req = urllib.request.Request(  # noqa: S310 - the URL comes from settings
@@ -296,9 +296,11 @@ def lambda_transport(function_name: str, client: Any) -> Transport:
     return call
 
 
-def make_transports(targets: Sequence[str], timeout: float) -> list[Transport]:
-    """`http://...` or `https://...` for a shard over HTTP, `lambda:<function>` for a Lambda
-    function in this account and region."""
+def make_transports(
+    targets: Sequence[str], timeout: float, path: str = "/internal/v1/shard"
+) -> list[Transport]:
+    """`http://...` or `https://...` for a service over HTTP (requests go to `path`),
+    `lambda:<function>` for a Lambda function in this account and region."""
     transports: list[Transport] = []
     client: Any = None
     for target in targets:
@@ -320,7 +322,7 @@ def make_transports(targets: Sequence[str], timeout: float) -> list[Transport]:
                 )
             transports.append(lambda_transport(target.removeprefix("lambda:"), client))
         elif target.startswith(("http://", "https://")):
-            transports.append(http_transport(target, timeout))
+            transports.append(http_transport(target, timeout, path))
         else:
             raise ValueError(f"unknown shard target {target!r}")
     return transports

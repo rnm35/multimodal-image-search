@@ -5,6 +5,10 @@
 # Build context is the repository root:  docker build -f docker/api.Dockerfile .
 # The corpus is not in the image: mount it at /app/data, or add it as a layer
 # (scripts/corpus_layer.py + `crane append`) before deploying.
+#
+# Two images: the default (search) one, and `--target caption`, which adds BLIP for the
+# caption service. BLIP is exported in a stage of its own, so building the search image
+# never downloads it.
 
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS base
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/uv
@@ -12,13 +16,18 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 
-# Export the model to ONNX. This stage needs PyTorch; the final image does not.
-FROM base AS models
+# Export the models to ONNX. These stages need PyTorch; the final images do not.
+FROM base AS exporter
 RUN uv sync --frozen --no-default-groups --group models --no-install-project
 COPY src ./src
 COPY apps ./apps
-RUN uv sync --frozen --no-default-groups --group models --no-editable \
-    && /app/.venv/bin/imgsearch export-onnx --models-dir /opt/models
+RUN uv sync --frozen --no-default-groups --group models --no-editable
+
+FROM exporter AS models
+RUN /app/.venv/bin/imgsearch export-onnx --models-dir /opt/models
+
+FROM exporter AS blip
+RUN /app/.venv/bin/imgsearch export-onnx --blip --models-dir /opt/blip
 
 FROM base AS build
 RUN uv sync --frozen --no-default-groups --no-install-project
@@ -26,12 +35,10 @@ COPY src ./src
 COPY apps ./apps
 RUN uv sync --frozen --no-default-groups --no-editable
 
-FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS runtime
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
 RUN useradd --system --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
-# The ONNX exporter writes some files as 0600; Lambda runs as an arbitrary user.
-COPY --from=models --chmod=a+rX /opt/models/siglip2-vit-b-16-vocab8 /opt/models/siglip2-vit-b-16-vocab8
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=1 IMGSEARCH_MODELS_DIR=/opt/models \
@@ -45,3 +52,13 @@ USER app
 WORKDIR /app
 EXPOSE 8080
 CMD ["uvicorn", "apps.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+
+# The caption service: BLIP only (no SigLIP, no corpus).
+FROM runtime AS caption
+# The ONNX exporter writes some files as 0600; Lambda runs as an arbitrary user.
+COPY --from=blip --chmod=a+rX /opt/blip/blip-base /opt/models/blip-base
+ENV IMGSEARCH_ROLE=caption
+
+# The default: the search API (and shards), with SigLIP 2.
+FROM runtime AS api
+COPY --from=models --chmod=a+rX /opt/models/siglip2-vit-b-16-vocab8 /opt/models/siglip2-vit-b-16-vocab8

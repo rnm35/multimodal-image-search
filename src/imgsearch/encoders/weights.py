@@ -1,5 +1,7 @@
-"""Model weights pinned to an exact Hugging Face revision and SHA-256. Only safetensors
-and JSON files are listed: unlike pickled checkpoints, they cannot run code when loaded."""
+"""Model weights pinned to an exact Hugging Face revision and SHA-256. Files are safetensors
+and JSON, which cannot run code when loaded, with one exception: BLIP is published only as
+a pickled checkpoint, which the export reads with `torch.load(weights_only=True)` (tensors
+only; anything else is refused)."""
 
 from __future__ import annotations
 

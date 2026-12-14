@@ -179,3 +179,26 @@ def test_onnx_export_matches_pytorch(tmp_path: Path) -> None:
         assert image_cos.min() > 0.9999
         assert text_cos.min() > text_floor
         del onnx  # release the memory-mapped weights so Windows can delete tmp_path
+
+
+def test_blip_onnx_captions_match_pytorch(tmp_path: Path) -> None:
+    import torch
+
+    from imgsearch.caption import Captioner, preprocess
+    from imgsearch.export import export_blip, load_blip
+
+    export_blip(tmp_path / "blip")
+    model = load_blip()
+    onnx = Captioner(tmp_path / "blip")
+    noise = np.random.default_rng(0).integers(0, 255, (120, 200, 3), dtype=np.uint8)
+    for image in (solid("red", (300, 200)), split("green", "blue"), Image.fromarray(noise)):
+        for beams in (1, 5):
+            with torch.inference_mode():
+                expected = model.generate(
+                    pixel_values=torch.from_numpy(preprocess(image)),  # pyright: ignore[reportUnknownMemberType]
+                    max_new_tokens=30,
+                    num_beams=beams,
+                    early_stopping=beams > 1,
+                )[0].tolist()
+            assert onnx.caption(image, beams=beams).tokens == expected
+    del onnx  # release the memory-mapped weights so Windows can delete tmp_path

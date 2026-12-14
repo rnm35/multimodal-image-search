@@ -25,6 +25,7 @@
   figcaption b { color:var(--fg); font-weight:600; }
   .tags { color:var(--accent); }
   #more { margin:14px auto; display:block; }
+  #caption-text { margin:0 0 12px; padding:8px 12px; background:var(--card); border:1px solid var(--line); border-radius:8px; }
   #stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px; }
   #stats section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   #stats h2 { font-size:14px; margin:0 0 6px; }
@@ -41,6 +42,7 @@
     <input id="q" type="text" aria-label="Describe an image" placeholder="Describe an image, e.g. a dog on a beach" maxlength="300">
     <input id="file" type="file" aria-label="Photo to search with" accept="image/jpeg,image/png,image/webp">
     <button>Search</button>
+    <button type="button" id="caption" hidden>Caption photo</button>
     <label id="mix" hidden>photo <input id="weight" type="range" min="0" max="1" step="0.05" value="0.75" aria-label="Balance between photo and text"> text</label>
   </form>
   <form id="colour-form">
@@ -53,6 +55,7 @@
     <button type="button" id="show-stats">Collection stats</button>
   </form>
   <div id="status" role="status"></div>
+  <p id="caption-text" hidden></p>
   <div id="grid"></div>
   <button type="button" id="more" hidden>Load more</button>
   <div id="stats" hidden></div>
@@ -163,7 +166,10 @@ async function showStats() {
 
 const hasPhoto = () => $("file").files.length > 0;
 const query = () => $("q").value.trim();
-const showMix = () => { $("mix").hidden = !(hasPhoto() && query()); };
+const showMix = () => {
+  $("mix").hidden = !(hasPhoto() && query());
+  $("caption").hidden = !hasPhoto();
+};
 $("q").addEventListener("input", showMix);
 $("file").addEventListener("change", showMix);
 showMix();
@@ -190,6 +196,19 @@ $("browse").addEventListener("click", () => {
 $("gallery").addEventListener("click", () => galleryPage(false));
 $("more").addEventListener("click", () => galleryPage(true));
 $("show-stats").addEventListener("click", showStats);
+$("caption").addEventListener("click", async () => {
+  const fd = new FormData();
+  fd.set("image", $("file").files[0]);
+  const box = $("caption-text");
+  box.hidden = false; box.textContent = "Captioning… (the first one can take a while)";
+  try {
+    const res = await fetch("/api/v1/caption", { method: "POST", body: fd });
+    const body = await res.json();
+    if (!res.ok) { box.textContent = `Error: ${body.error?.message ?? res.status}`; return; }
+    const t = body.timings_ms;
+    box.textContent = `“${body.caption}” (BLIP, ${(t.total / 1000).toFixed(1)} s)`;
+  } catch (e) { box.textContent = "Network error"; }
+});
 </script>
 </body>
 </html>

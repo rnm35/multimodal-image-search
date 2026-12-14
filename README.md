@@ -37,6 +37,7 @@ ONNX Runtime, without PyTorch. Ingest can be resumed: re-running it skips images
 | `GET` | `/api/v1/search/category?category=&k=` | browse a category, best matches first |
 | `GET` | `/api/v1/categories` | the categories, their prompts, thresholds and sizes |
 | `GET` | `/api/v1/gallery?after=&limit=&colour=&category=&licence=` | every image in id order, a page at a time (`next_cursor` is the next `after`) |
+| `POST` | `/api/v1/caption` | describe an uploaded photo in a sentence (BLIP): multipart `image`, optional `beams` (1-5, default 5) |
 | `GET` | `/api/v1/stats` | collection statistics: counts by category, colour, licence and shape, and what the bulk build dropped |
 | `GET` | `/api/v1/images/{id}` | one image's metadata |
 | `GET` | `/healthz`, `/readyz` | liveness, readiness (corpus size, encoder names, index versions) |
@@ -167,9 +168,9 @@ efSearch costs about as much as scanning 8 vectors). Over all 12 colours at 200k
 is 0.985 or better (1.000 for the four scanned colours), at 1.4-6.5 ms per query against
 1.0-25.6 ms for exact filtered search.
 
-## Categories, gallery and collection stats
+## Categories, gallery, collection stats and captions
 
-These port three of the MSc's features to the 1M-image collection.
+These port the MSc's other features to the 1M-image collection.
 
 **Zero-shot categories.** The MSc's 21 categories ("dog", "food", "sunset" and so on) are
 text prompts ("a photo of a dog."). Every image is scored against them from the vectors
@@ -243,6 +244,30 @@ kept and dropped (1,000,000 chosen, 9,096 dropped as unsafe, 472 as duplicates).
 million rows takes seconds, so `imgsearch stats build` works the figures out once and saves
 them with the corpus. The service checks that they still describe the images, and counts
 them afresh (on first request, not at start-up) if not.
+
+**Captions.** BLIP base (the MSc's model) describes an uploaded photo in a sentence, on
+demand. The MSc captioned whole batches; here nothing is captioned in advance. BLIP runs on
+ONNX Runtime in a service of its own (on Lambda, a separate function the API invokes), so
+the search image and its start-up stay as they were. The export splits BLIP in two. One graph
+runs the vision transformer once and projects its 577 image tokens into every decoder layer's
+keys and values. The other takes the caption so far and returns the next token. Without the
+split, every decoding step re-projected the image for every beam (about 0.5 s a step for
+5 beams). Greedy decoding and the MSc's 5-beam search are reimplemented in NumPy, following
+Hugging Face's `generate`. On 100 COCO photos the captions are token-for-token identical to
+the PyTorch model's, for both. With Hugging Face's own resizing instead of Pillow's, 98 of 100
+5-beam captions stay the same.
+
+| Caption one photo (local CPU, median of 20 COCO photos) | 1 thread | 2 threads | 4 threads |
+|---|---|---|---|
+| greedy | 1.34 s | 0.79 s | 0.63 s |
+| 3 beams | 1.58 s | 0.94 s | 0.81 s |
+| 5 beams (the MSc's setting) | 2.01 s | 1.32 s | 0.95 s |
+| PyTorch with its key-value cache, 5 beams / greedy (the MSc's code path) | | 1.93 s / 1.02 s | |
+
+The image half costs 0.4-1.0 s whatever the decoding. The service loads in under a second
+and peaks at 2.1 GB. The BLIP weights, as published, are a pickled PyTorch checkpoint: the
+export pins its revision and SHA-256 and reads it with `torch.load(weights_only=True)`, which
+refuses anything but tensors.
 
 A category-filtered search at 1M takes 12-20 ms in the index, against 6 ms unfiltered: a
 filter that leaves 1-50% of the images costs the graph search more, as with colours. Building
@@ -364,8 +389,8 @@ The fast suite includes a regression test for each defect found in the MSc versi
 ## Repository layout
 
 ```
-src/imgsearch/   library: encoders, index, metadata, colours, categories, stats, ingest,
-                 search service, shards
+src/imgsearch/   library: encoders, index, metadata, colours, categories, stats, captions,
+                 ingest, search service, shards
 apps/api/        FastAPI app and a minimal temporary UI
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)

@@ -9,6 +9,7 @@ import contextlib
 import logging
 import re
 import threading
+import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -23,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from imgsearch.caption import MAX_BEAMS, CaptionService, caption_client, pack_image
 from imgsearch.categories import CATEGORIES as CATEGORY_PROMPTS
 from imgsearch.categories import UnknownCategoryError
 from imgsearch.colours import COLOUR_NAMES
@@ -104,6 +106,11 @@ class GalleryResponse(BaseModel):
     results: list[ImageInfo]
     next_cursor: int | None
     total: int | None
+
+
+class CaptionResponse(BaseModel):
+    caption: str
+    timings_ms: dict[str, float]
 
 
 class CategoryInfo(BaseModel):
@@ -209,6 +216,8 @@ def create_app(
     settings = settings or Settings()
     if settings.role == "shard":
         return create_shard_app(settings)
+    if settings.role == "caption":
+        return create_caption_app(settings)
     limits = ImageLimits(max_bytes=settings.max_upload_bytes, max_pixels=settings.max_image_pixels)
     paths = CorpusPaths(settings.data_dir)
     thumbs = settings.thumbnail_base_url.rstrip("/")
@@ -363,6 +372,45 @@ def create_app(
         )
         return _to_response(result, svc, thumbs)
 
+    captions: dict[str, Any] = {}  # the caption client, made on first use
+    captions_lock = threading.Lock()
+
+    def caption_call(request: dict[str, Any]) -> dict[str, Any]:
+        with captions_lock:
+            if "call" not in captions:
+                captions["call"] = caption_client(
+                    settings.caption,
+                    settings.models_dir / "blip-base",
+                    settings.caption_timeout_seconds,
+                )
+        return captions["call"](request)  # type: ignore[no-any-return]
+
+    @app.post("/api/v1/caption")
+    async def caption(
+        image: Annotated[UploadFile, File()],
+        beams: Annotated[int, Form(ge=1, le=MAX_BEAMS)] = MAX_BEAMS,
+    ) -> CaptionResponse:
+        """Describe an uploaded photo in a sentence (BLIP, beam search as in the MSc)."""
+        if not settings.caption:
+            raise HTTPException(status_code=503, detail="captions are not enabled here")
+        data = await image.read(settings.max_upload_bytes + 1)
+        decoded = load_image(data, limits)
+        timer = time.perf_counter()
+        packed = pack_image(decoded)
+        try:
+            reply = await asyncio.to_thread(
+                caption_call, {"op": "caption", "image": packed, "beams": beams}
+            )
+        except Exception as exc:
+            log.error("caption service failed: %s", exc)
+            raise HTTPException(status_code=503, detail="captioning is unavailable") from exc
+        if "error" in reply:
+            log.error("caption service error: %s", reply["error"])
+            raise HTTPException(status_code=503, detail="captioning is unavailable")
+        timings = {**reply.get("timings_ms", {})}
+        timings["total"] = round((time.perf_counter() - timer) * 1000, 1)
+        return CaptionResponse(caption=str(reply["caption"]), timings_ms=timings)
+
     @app.get("/api/v1/search/colour")
     def search_colour(request: Request, colour: Colour, k: K = 12) -> SearchResponse:
         svc = service(request)
@@ -467,5 +515,35 @@ def create_shard_app(settings: Settings) -> FastAPI:
 
     # /events is where the Lambda Web Adapter delivers a direct (non-HTTP) invocation.
     app.post("/internal/v1/shard")(handle)
+    app.post("/events")(handle)
+    return app
+
+
+def create_caption_app(settings: Settings) -> FastAPI:
+    """BLIP captions for the API, in a function of its own so that the search function's
+    image and start-up stay small. Not public, like a shard."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        app.state.captions = CaptionService(settings.models_dir / "blip-base")
+        log.info("caption service ready")
+        yield
+
+    app = FastAPI(
+        title="Multimodal Image Search captions",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @app.get("/healthz")
+    def healthz() -> Health:
+        return Health(status="ok")
+
+    def handle(request: Request, body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        return request.app.state.captions.handle(body)  # type: ignore[no-any-return]
+
+    app.post("/internal/v1/caption")(handle)
     app.post("/events")(handle)
     return app

@@ -39,6 +39,7 @@ models = [
     "timm==1.0.31",
     "onnx==1.23.2",
     "onnxscript==0.7.2",
+    "transformers==5.24.0",
 ]
 
 [build-system]

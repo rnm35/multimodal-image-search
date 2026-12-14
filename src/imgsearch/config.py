@@ -29,13 +29,17 @@ class Settings(BaseSettings):
     # (CloudFront in front of S3) when the API host should not serve files.
     thumbnail_base_url: str = "/thumbs"
     # "shard": serve one part of a split index to a router (see imgsearch.shards) instead
-    # of the public API.
-    role: Literal["api", "shard"] = "api"
+    # of the public API. "caption": serve BLIP captions to the API (see imgsearch.caption).
+    role: Literal["api", "shard", "caption"] = "api"
     # Search an index split across these shards (`lambda:<function>` or an http(s) URL),
     # in the order of shards.json, instead of loading it here.
     shards: list[str] = Field(default_factory=list[str])
     # A cold shard may need most of a minute to load its index before it can answer.
     shard_timeout_seconds: float = Field(default=110, gt=0)
+    # Where captions come from: "" (none: the endpoint answers 503), "local" (load BLIP in
+    # this process, for development), or a caption service (`lambda:<function>` or a URL).
+    caption: str = ""
+    caption_timeout_seconds: float = Field(default=60, gt=0)
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:
