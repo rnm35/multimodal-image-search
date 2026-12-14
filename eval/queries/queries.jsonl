@@ -1,0 +1,240 @@
+{"id": "v001", "type": "vague", "tags": ["mood", "season"], "query": "something cosy for a winter evening"}
+{"id": "v002", "type": "vague", "tags": ["mood"], "query": "a photo that feels lonely"}
+{"id": "v003", "type": "vague", "tags": ["mood"], "query": "pure joy"}
+{"id": "v004", "type": "vague", "tags": ["mood"], "query": "calm and peaceful"}
+{"id": "v005", "type": "vague", "tags": ["mood", "season"], "query": "something that feels like summer holidays"}
+{"id": "v006", "type": "vague", "tags": ["mood"], "query": "an image that captures nostalgia"}
+{"id": "v007", "type": "vague", "tags": ["mood"], "query": "a scene that looks a bit spooky"}
+{"id": "v008", "type": "vague", "tags": ["mood"], "query": "energetic and loud"}
+{"id": "v009", "type": "vague", "tags": ["mood"], "query": "a moment of quiet concentration"}
+{"id": "v010", "type": "vague", "tags": ["mood", "weather"], "query": "a melancholy rainy day"}
+{"id": "v011", "type": "vague", "tags": ["mood"], "query": "something that makes you feel small"}
+{"id": "v012", "type": "vague", "tags": ["mood"], "query": "the feeling of freedom"}
+{"id": "v013", "type": "vague", "tags": ["mood"], "query": "a really romantic picture"}
+{"id": "v014", "type": "vague", "tags": ["mood"], "query": "something chaotic"}
+{"id": "v015", "type": "vague", "tags": ["mood", "people"], "query": "an awkward family moment"}
+{"id": "v016", "type": "vague", "tags": ["mood"], "query": "a sense of adventure"}
+{"id": "v017", "type": "vague", "tags": ["mood"], "query": "a picture of hope"}
+{"id": "v018", "type": "vague", "tags": ["mood", "style"], "query": "something that looks expensive"}
+{"id": "v019", "type": "vague", "tags": ["mood", "animal"], "query": "cute overload"}
+{"id": "v020", "type": "vague", "tags": ["mood", "sport"], "query": "a tense moment in a game"}
+{"id": "v021", "type": "vague", "tags": ["conversational"], "query": "i want to see something that will cheer me up"}
+{"id": "v022", "type": "vague", "tags": ["conversational"], "query": "show me what a perfect sunday looks like"}
+{"id": "v023", "type": "vague", "tags": ["conversational"], "query": "my grandma would love this kind of photo"}
+{"id": "v024", "type": "vague", "tags": ["conversational"], "query": "what does a busy morning commute look like"}
+{"id": "v025", "type": "vague", "tags": ["conversational", "animal"], "query": "can you find something for my kid who loves animals"}
+{"id": "v026", "type": "vague", "tags": ["conversational"], "query": "i miss the sea, show me something like home"}
+{"id": "v027", "type": "vague", "tags": ["conversational", "sport"], "query": "looking for that feeling after finishing a marathon"}
+{"id": "v028", "type": "vague", "tags": ["conversational", "use"], "query": "something to put on a birthday card for my dad"}
+{"id": "v029", "type": "vague", "tags": ["conversational"], "query": "i need a picture of what being stressed at work feels like"}
+{"id": "v030", "type": "vague", "tags": ["conversational"], "query": "show me the kind of place i'd go to escape everything"}
+{"id": "v031", "type": "vague", "tags": ["conversational", "music"], "query": "that moment when the band comes on stage"}
+{"id": "v032", "type": "vague", "tags": ["conversational"], "query": "what would a lazy afternoon with friends look like"}
+{"id": "v033", "type": "vague", "tags": ["conversational"], "query": "find me something weird"}
+{"id": "v034", "type": "vague", "tags": ["conversational"], "query": "i'm planning a trip, inspire me"}
+{"id": "v035", "type": "vague", "tags": ["conversational", "animal"], "query": "my cat does this all the time"}
+{"id": "v036", "type": "vague", "tags": ["conversational", "food"], "query": "show me a meal i'd want to eat right now"}
+{"id": "v037", "type": "vague", "tags": ["conversational"], "query": "something my teenager would think is cool"}
+{"id": "v038", "type": "vague", "tags": ["conversational", "style"], "query": "pictures like the ones on old postcards"}
+{"id": "v039", "type": "vague", "tags": ["conversational"], "query": "what my commute should look like instead"}
+{"id": "v040", "type": "vague", "tags": ["conversational"], "query": "a photo that tells a story"}
+{"id": "v041", "type": "vague", "tags": ["use"], "query": "a background for a presentation about teamwork"}
+{"id": "v042", "type": "vague", "tags": ["use"], "query": "a header image for a travel blog"}
+{"id": "v043", "type": "vague", "tags": ["use", "food"], "query": "a cover photo for a cookbook"}
+{"id": "v044", "type": "vague", "tags": ["use"], "query": "something for a poster about saving the planet"}
+{"id": "v045", "type": "vague", "tags": ["use"], "query": "an image for an article about city life"}
+{"id": "v046", "type": "vague", "tags": ["use", "season"], "query": "a picture to go with a poem about autumn"}
+{"id": "v047", "type": "vague", "tags": ["use", "sport"], "query": "a photo for a gym's website"}
+{"id": "v048", "type": "vague", "tags": ["use"], "query": "something for a wedding invitation"}
+{"id": "v049", "type": "vague", "tags": ["use", "music"], "query": "artwork for a jazz night flyer"}
+{"id": "v050", "type": "vague", "tags": ["use"], "query": "an illustration for a story about childhood"}
+{"id": "v051", "type": "vague", "tags": ["use"], "query": "a photo for a slide about technology changing our lives"}
+{"id": "v052", "type": "vague", "tags": ["use"], "query": "a picture for a sympathy card"}
+{"id": "v053", "type": "vague", "tags": ["use"], "query": "an image for a newsletter about volunteering"}
+{"id": "v054", "type": "vague", "tags": ["use"], "query": "a desktop wallpaper that isn't boring"}
+{"id": "v055", "type": "vague", "tags": ["use"], "query": "a photo for a history lesson"}
+{"id": "v056", "type": "vague", "tags": ["use"], "query": "an image for a real estate listing"}
+{"id": "v057", "type": "vague", "tags": ["use"], "query": "something for a charity appeal"}
+{"id": "v058", "type": "vague", "tags": ["use"], "query": "a picture to illustrate the word teamwork"}
+{"id": "v059", "type": "vague", "tags": ["use", "mood"], "query": "a book cover for a mystery novel"}
+{"id": "v060", "type": "vague", "tags": ["use", "food"], "query": "a picture for the menu of a seaside cafe"}
+{"id": "v061", "type": "vague", "tags": ["event"], "query": "a celebration"}
+{"id": "v062", "type": "vague", "tags": ["event"], "query": "a night out"}
+{"id": "v063", "type": "vague", "tags": ["event"], "query": "a family holiday"}
+{"id": "v064", "type": "vague", "tags": ["event"], "query": "people having fun outdoors"}
+{"id": "v065", "type": "vague", "tags": ["event"], "query": "a festival"}
+{"id": "v066", "type": "vague", "tags": ["event"], "query": "getting ready for a big day"}
+{"id": "v067", "type": "vague", "tags": ["event"], "query": "a day at the fair"}
+{"id": "v068", "type": "vague", "tags": ["event"], "query": "the end of a long journey"}
+{"id": "v069", "type": "vague", "tags": ["event"], "query": "a protest"}
+{"id": "v070", "type": "vague", "tags": ["event"], "query": "graduation day"}
+{"id": "v071", "type": "vague", "tags": ["event"], "query": "a party that got out of hand"}
+{"id": "v072", "type": "vague", "tags": ["event", "culture"], "query": "a traditional ceremony"}
+{"id": "v073", "type": "vague", "tags": ["event", "season", "weather"], "query": "the first snow of the year"}
+{"id": "v074", "type": "vague", "tags": ["event", "season"], "query": "spring is here"}
+{"id": "v075", "type": "vague", "tags": ["event", "sport"], "query": "a sports victory"}
+{"id": "v076", "type": "vague", "tags": ["place"], "query": "a quiet place to read"}
+{"id": "v077", "type": "vague", "tags": ["place"], "query": "somewhere very old"}
+{"id": "v078", "type": "vague", "tags": ["place"], "query": "the middle of nowhere"}
+{"id": "v079", "type": "vague", "tags": ["place"], "query": "a place full of life"}
+{"id": "v080", "type": "vague", "tags": ["place"], "query": "the city at its best"}
+{"id": "v081", "type": "vague", "tags": ["aesthetic", "colour"], "query": "beautiful colours"}
+{"id": "v082", "type": "vague", "tags": ["aesthetic"], "query": "interesting patterns"}
+{"id": "v083", "type": "vague", "tags": ["aesthetic"], "query": "a striking contrast"}
+{"id": "v084", "type": "vague", "tags": ["aesthetic", "style"], "query": "something minimalist"}
+{"id": "v085", "type": "vague", "tags": ["aesthetic", "weather"], "query": "a dramatic sky"}
+{"id": "v086", "type": "vague", "tags": ["aesthetic"], "query": "an unusual point of view"}
+{"id": "v087", "type": "vague", "tags": ["aesthetic"], "query": "lots of texture"}
+{"id": "v088", "type": "vague", "tags": ["aesthetic"], "query": "a perfect reflection"}
+{"id": "v089", "type": "vague", "tags": ["aesthetic", "style"], "query": "something retro"}
+{"id": "v090", "type": "vague", "tags": ["aesthetic", "style"], "query": "a photo that looks like a painting"}
+{"id": "v091", "type": "vague", "tags": ["aesthetic", "time"], "query": "golden light"}
+{"id": "v092", "type": "vague", "tags": ["aesthetic", "style", "colour"], "query": "moody black and white"}
+{"id": "v093", "type": "vague", "tags": ["aesthetic"], "query": "a lot going on in one frame"}
+{"id": "v094", "type": "vague", "tags": ["aesthetic"], "query": "symmetry"}
+{"id": "v095", "type": "vague", "tags": ["aesthetic", "people"], "query": "an eye-catching portrait"}
+{"id": "v096", "type": "vague", "tags": ["aesthetic", "style"], "query": "something surreal"}
+{"id": "v097", "type": "vague", "tags": ["aesthetic"], "query": "a sense of scale"}
+{"id": "v098", "type": "vague", "tags": ["aesthetic", "colour"], "query": "bold and bright"}
+{"id": "v099", "type": "vague", "tags": ["aesthetic"], "query": "soft and dreamy"}
+{"id": "v100", "type": "vague", "tags": ["aesthetic"], "query": "a hidden detail"}
+{"id": "v101", "type": "vague", "tags": ["broad"], "query": "nature"}
+{"id": "v102", "type": "vague", "tags": ["broad", "animal"], "query": "animals being animals"}
+{"id": "v103", "type": "vague", "tags": ["broad", "people"], "query": "people"}
+{"id": "v104", "type": "vague", "tags": ["broad"], "query": "transport"}
+{"id": "v105", "type": "vague", "tags": ["broad", "place"], "query": "the countryside"}
+{"id": "v106", "type": "vague", "tags": ["broad"], "query": "work"}
+{"id": "v107", "type": "vague", "tags": ["broad", "music"], "query": "music"}
+{"id": "v108", "type": "vague", "tags": ["broad", "food"], "query": "food culture"}
+{"id": "v109", "type": "vague", "tags": ["broad"], "query": "old things"}
+{"id": "v110", "type": "vague", "tags": ["broad"], "query": "machines"}
+{"id": "v111", "type": "vague", "tags": ["broad"], "query": "water"}
+{"id": "v112", "type": "vague", "tags": ["broad"], "query": "friendship"}
+{"id": "v113", "type": "vague", "tags": ["broad"], "query": "childhood"}
+{"id": "v114", "type": "vague", "tags": ["broad", "culture"], "query": "tradition"}
+{"id": "v115", "type": "vague", "tags": ["broad"], "query": "everyday life somewhere else"}
+{"id": "v116", "type": "vague", "tags": ["broad"], "query": "the power of the ocean"}
+{"id": "v117", "type": "vague", "tags": ["broad", "place"], "query": "urban decay"}
+{"id": "v118", "type": "vague", "tags": ["broad", "animal"], "query": "wildlife"}
+{"id": "v119", "type": "vague", "tags": ["broad"], "query": "craftsmanship"}
+{"id": "v120", "type": "vague", "tags": ["broad"], "query": "the future"}
+{"id": "s001", "type": "specific", "tags": ["fine-grained", "animal"], "query": "a golden retriever"}
+{"id": "s002", "type": "specific", "tags": ["fine-grained", "animal"], "query": "an asian elephant"}
+{"id": "s003", "type": "specific", "tags": ["fine-grained", "animal", "relation"], "query": "a harbour seal on rocks"}
+{"id": "s004", "type": "specific", "tags": ["fine-grained", "animal", "relation"], "query": "a leopard in a tree"}
+{"id": "s005", "type": "specific", "tags": ["fine-grained", "animal", "relation"], "query": "a woodpecker on a tree trunk"}
+{"id": "s006", "type": "specific", "tags": ["fine-grained", "animal"], "query": "a siberian tiger"}
+{"id": "s007", "type": "specific", "tags": ["fine-grained", "animal"], "query": "a maine coon cat"}
+{"id": "s008", "type": "specific", "tags": ["fine-grained", "animal", "attribute"], "query": "a crocodile with its mouth open"}
+{"id": "s009", "type": "specific", "tags": ["fine-grained", "animal", "relation"], "query": "a starfish on the sand"}
+{"id": "s010", "type": "specific", "tags": ["fine-grained", "animal", "relation"], "query": "a dragonfly on a leaf"}
+{"id": "s011", "type": "specific", "tags": ["fine-grained", "plant", "scene"], "query": "a field of sunflowers"}
+{"id": "s012", "type": "specific", "tags": ["fine-grained", "plant"], "query": "cherry blossom"}
+{"id": "s013", "type": "specific", "tags": ["fine-grained", "animal"], "query": "an english cocker spaniel"}
+{"id": "s014", "type": "specific", "tags": ["animal", "scene"], "query": "a camel in the desert"}
+{"id": "s015", "type": "specific", "tags": ["animal", "action"], "query": "a monkey eating"}
+{"id": "s016", "type": "specific", "tags": ["animal", "action"], "query": "a flamingo standing on one leg"}
+{"id": "s017", "type": "specific", "tags": ["animal", "action"], "query": "a horse jumping a fence"}
+{"id": "s018", "type": "specific", "tags": ["animal", "time"], "query": "an owl at night"}
+{"id": "s019", "type": "specific", "tags": ["animal"], "query": "a jellyfish"}
+{"id": "s020", "type": "specific", "tags": ["animal", "count", "scene"], "query": "two swans on a lake"}
+{"id": "s021", "type": "specific", "tags": ["vehicle", "colour"], "query": "a red double-decker bus"}
+{"id": "s022", "type": "specific", "tags": ["vehicle", "colour", "scene"], "query": "a yellow taxi in traffic"}
+{"id": "s023", "type": "specific", "tags": ["vehicle", "attribute", "scene"], "query": "a vintage car parked on a street"}
+{"id": "s024", "type": "specific", "tags": ["vehicle", "scene"], "query": "a tram in a city street"}
+{"id": "s025", "type": "specific", "tags": ["vehicle", "scene"], "query": "a gondola on a canal"}
+{"id": "s026", "type": "specific", "tags": ["vehicle", "time"], "query": "a sailing boat at sunset"}
+{"id": "s027", "type": "specific", "tags": ["vehicle", "action"], "query": "an airliner taking off"}
+{"id": "s028", "type": "specific", "tags": ["vehicle", "attribute"], "query": "a steam locomotive"}
+{"id": "s029", "type": "specific", "tags": ["vehicle", "scene"], "query": "a motorbike on a mountain road"}
+{"id": "s030", "type": "specific", "tags": ["object", "scene"], "query": "a construction crane against the sky"}
+{"id": "s031", "type": "specific", "tags": ["vehicle"], "query": "a supercar"}
+{"id": "s032", "type": "specific", "tags": ["object", "relation"], "query": "a bicycle leaning against a wall"}
+{"id": "s033", "type": "specific", "tags": ["object", "scene", "music"], "query": "a grand piano on a stage"}
+{"id": "s034", "type": "specific", "tags": ["object", "music"], "query": "a french horn"}
+{"id": "s035", "type": "specific", "tags": ["object", "attribute"], "query": "an old clock tower"}
+{"id": "s036", "type": "specific", "tags": ["object", "scene"], "query": "a lighthouse on a cliff"}
+{"id": "s037", "type": "specific", "tags": ["object", "scene"], "query": "a castle on a hill"}
+{"id": "s038", "type": "specific", "tags": ["scene"], "query": "a waterfall in a forest"}
+{"id": "s039", "type": "specific", "tags": ["scene", "weather"], "query": "a rainbow over fields"}
+{"id": "s040", "type": "specific", "tags": ["scene", "attribute"], "query": "a cemetery with old gravestones"}
+{"id": "s041", "type": "specific", "tags": ["food"], "query": "a bowl of salad"}
+{"id": "s042", "type": "specific", "tags": ["food", "attribute"], "query": "doughnuts with sprinkles"}
+{"id": "s043", "type": "specific", "tags": ["food"], "query": "a slice of watermelon"}
+{"id": "s044", "type": "specific", "tags": ["food", "attribute"], "query": "an espresso in a small cup"}
+{"id": "s045", "type": "specific", "tags": ["food"], "query": "a plate of sushi"}
+{"id": "s046", "type": "specific", "tags": ["food", "attribute"], "query": "a birthday cake with candles"}
+{"id": "s047", "type": "specific", "tags": ["food", "relation"], "query": "a cheeseboard with grapes"}
+{"id": "s048", "type": "specific", "tags": ["food", "action"], "query": "champagne glasses being raised"}
+{"id": "s049", "type": "specific", "tags": ["food", "scene"], "query": "a market stall selling vegetables"}
+{"id": "s050", "type": "specific", "tags": ["food", "action", "scene"], "query": "someone cooking in a kitchen"}
+{"id": "s051", "type": "specific", "tags": ["scene", "object"], "query": "a living room with a fireplace"}
+{"id": "s052", "type": "specific", "tags": ["animal", "action", "relation"], "query": "a cat sleeping on a sofa"}
+{"id": "s053", "type": "specific", "tags": ["animal", "action", "relation"], "query": "a dog asleep on a bed"}
+{"id": "s054", "type": "specific", "tags": ["object", "relation"], "query": "a laptop on a wooden desk"}
+{"id": "s055", "type": "specific", "tags": ["object", "relation"], "query": "headphones on a table"}
+{"id": "s056", "type": "specific", "tags": ["object"], "query": "a chessboard in the middle of a game"}
+{"id": "s057", "type": "specific", "tags": ["object", "season"], "query": "a christmas tree with presents"}
+{"id": "s058", "type": "specific", "tags": ["object", "scene"], "query": "lanterns hanging over a street"}
+{"id": "s059", "type": "specific", "tags": ["object"], "query": "a bookshelf full of books"}
+{"id": "s060", "type": "specific", "tags": ["object", "fine-grained"], "query": "a mirrorless camera"}
+{"id": "s061", "type": "specific", "tags": ["people", "attribute"], "query": "a man with a beard and a cowboy hat"}
+{"id": "s062", "type": "specific", "tags": ["people", "action", "music"], "query": "a woman playing the violin"}
+{"id": "s063", "type": "specific", "tags": ["people", "action"], "query": "a child blowing bubbles"}
+{"id": "s064", "type": "specific", "tags": ["people", "action", "sport"], "query": "a football player kicking a ball"}
+{"id": "s065", "type": "specific", "tags": ["people", "action", "sport"], "query": "a tennis player serving"}
+{"id": "s066", "type": "specific", "tags": ["people", "action", "sport"], "query": "runners crossing a finish line"}
+{"id": "s067", "type": "specific", "tags": ["people", "action", "sport"], "query": "a skateboarder in mid-air"}
+{"id": "s068", "type": "specific", "tags": ["people", "action", "sport"], "query": "a surfer riding a wave"}
+{"id": "s069", "type": "specific", "tags": ["people", "action", "colour", "music"], "query": "a guitarist on stage under red lights"}
+{"id": "s070", "type": "specific", "tags": ["people", "scene", "music"], "query": "a crowd at a rock concert"}
+{"id": "s071", "type": "specific", "tags": ["people", "action"], "query": "a bride and groom cutting a cake"}
+{"id": "s072", "type": "specific", "tags": ["people", "attribute", "action"], "query": "a soldier in uniform saluting"}
+{"id": "s073", "type": "specific", "tags": ["people", "action", "scene"], "query": "people dancing in the street"}
+{"id": "s074", "type": "specific", "tags": ["people", "action", "food"], "query": "a toddler eating spaghetti"}
+{"id": "s075", "type": "specific", "tags": ["people", "action", "relation"], "query": "a person reading a newspaper on a bench"}
+{"id": "s076", "type": "specific", "tags": ["people", "sport"], "query": "a golfer on a putting green"}
+{"id": "s077", "type": "specific", "tags": ["people", "count", "action"], "query": "two people shaking hands"}
+{"id": "s078", "type": "specific", "tags": ["people", "scene"], "query": "a speaker at a podium"}
+{"id": "s079", "type": "specific", "tags": ["people", "scene"], "query": "a fashion model on a catwalk"}
+{"id": "s080", "type": "specific", "tags": ["people", "action", "food"], "query": "a chef holding a plate"}
+{"id": "s081", "type": "specific", "tags": ["colour", "plant"], "query": "a purple flower"}
+{"id": "s082", "type": "specific", "tags": ["colour", "relation"], "query": "a blue door in a white wall"}
+{"id": "s083", "type": "specific", "tags": ["colour", "weather"], "query": "a red umbrella in the rain"}
+{"id": "s084", "type": "specific", "tags": ["count", "animal", "action", "scene"], "query": "three dogs running on a beach"}
+{"id": "s085", "type": "specific", "tags": ["count", "scene", "season"], "query": "a single tree in a snowy field"}
+{"id": "s086", "type": "specific", "tags": ["scene", "time"], "query": "a city skyline at night"}
+{"id": "s087", "type": "specific", "tags": ["scene", "time", "season"], "query": "a street in the snow at dusk"}
+{"id": "s088", "type": "specific", "tags": ["scene"], "query": "a mountain lake with reflections"}
+{"id": "s089", "type": "specific", "tags": ["scene", "attribute"], "query": "a narrow alley with laundry hanging overhead"}
+{"id": "s090", "type": "specific", "tags": ["scene"], "query": "a dirt road through a forest"}
+{"id": "s091", "type": "specific", "tags": ["scene", "count"], "query": "a harbour full of fishing boats"}
+{"id": "s092", "type": "specific", "tags": ["scene", "weather"], "query": "fog over a bridge"}
+{"id": "s093", "type": "specific", "tags": ["scene"], "query": "a desert with sand dunes"}
+{"id": "s094", "type": "specific", "tags": ["scene", "attribute"], "query": "a cathedral interior with stained glass"}
+{"id": "s095", "type": "specific", "tags": ["scene", "negation"], "query": "a beach with no people on it"}
+{"id": "s096", "type": "specific", "tags": ["animal", "negation", "colour"], "query": "a cat that is not black"}
+{"id": "s097", "type": "specific", "tags": ["vehicle", "negation"], "query": "cars, but not toy cars"}
+{"id": "s098", "type": "specific", "tags": ["scene", "season", "colour"], "query": "a forest in autumn colours"}
+{"id": "s099", "type": "specific", "tags": ["style", "scene"], "query": "a black and white photo of a street"}
+{"id": "s100", "type": "specific", "tags": ["animal", "attribute"], "query": "a dog wearing sunglasses"}
+{"id": "s101", "type": "specific", "tags": ["object", "text"], "query": "a sign with handwritten text"}
+{"id": "s102", "type": "specific", "tags": ["object", "relation"], "query": "graffiti on a brick wall"}
+{"id": "s103", "type": "specific", "tags": ["object"], "query": "a statue of a horse"}
+{"id": "s104", "type": "specific", "tags": ["people", "relation"], "query": "a person standing on a balcony"}
+{"id": "s105", "type": "specific", "tags": ["vehicle", "relation"], "query": "a boat passing under a bridge"}
+{"id": "s106", "type": "specific", "tags": ["animal", "relation"], "query": "a bird perched on someone's hand"}
+{"id": "s107", "type": "specific", "tags": ["people", "relation"], "query": "a child sitting on someone's shoulders"}
+{"id": "s108", "type": "specific", "tags": ["vehicle", "colour", "relation", "count"], "query": "a red car next to a blue car"}
+{"id": "s109", "type": "specific", "tags": ["vehicle", "colour", "scene"], "query": "a green tractor in a field"}
+{"id": "s110", "type": "specific", "tags": ["animal", "colour", "scene"], "query": "a white horse in a field"}
+{"id": "s111", "type": "specific", "tags": ["animal", "colour", "relation"], "query": "an orange cat sitting in a window"}
+{"id": "s112", "type": "specific", "tags": ["colour", "scene", "time"], "query": "a pink sky over the sea"}
+{"id": "s113", "type": "specific", "tags": ["scene"], "query": "a busy train station"}
+{"id": "s114", "type": "specific", "tags": ["scene", "negation"], "query": "an empty classroom"}
+{"id": "s115", "type": "specific", "tags": ["scene"], "query": "a playground with swings"}
+{"id": "s116", "type": "specific", "tags": ["scene", "viewpoint"], "query": "a swimming pool seen from above"}
+{"id": "s117", "type": "specific", "tags": ["people", "viewpoint"], "query": "a close-up of an eye"}
+{"id": "s118", "type": "specific", "tags": ["object", "time", "relation"], "query": "the moon above buildings"}
+{"id": "s119", "type": "specific", "tags": ["event", "time", "relation"], "query": "fireworks over water"}
+{"id": "s120", "type": "specific", "tags": ["vehicle", "scene"], "query": "a hot air balloon over hills"}
