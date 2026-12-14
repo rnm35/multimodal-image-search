@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -66,9 +67,19 @@ class IdFilter:
     same however many are allowed."""
 
     bitmap: npt.NDArray[np.uint8]
-    # What the filter means ("red"), so a sharded index can ask each shard to apply its
-    # own copy instead of sending ids. None for an ad hoc set of ids.
-    name: str | None = None
+    # What the filter means ({"colour": "red", "category": "dog"}), so a sharded index can
+    # ask each shard to apply its own copy instead of sending ids. None for an ad hoc set.
+    terms: Mapping[str, str] | None = None
+
+    def __and__(self, other: IdFilter) -> IdFilter:
+        """Ids in both. Named only if both are."""
+        size = min(len(self.bitmap), len(other.bitmap))
+        terms = (
+            {**self.terms, **other.terms}
+            if self.terms is not None and other.terms is not None
+            else None
+        )
+        return IdFilter(self.bitmap[:size] & other.bitmap[:size], terms)
 
     @classmethod
     def from_ids(cls, ids: IdArray) -> IdFilter:

@@ -43,6 +43,7 @@ def main() -> None:
         for parent in ("app", "app/data"):
             add_directory(tar, parent)
         names = ["metadata.sqlite", "colours.npz", *(() if args.no_thumbs else ("thumbs",))]
+        names += [n for n in OPTIONAL if (args.corpus / n).is_file()]
         for name in [*names, *(("shards.json",) if args.shards else ())]:
             tar.add(args.corpus / name, arcname=f"app/data/{name}", filter=normalise)
         if not args.shards:
@@ -52,8 +53,13 @@ def main() -> None:
         for shard in sorted((args.corpus / "shards").iterdir(), key=lambda p: int(p.name)):
             arc = f"app/data/shards/{shard.name}"
             add_directory(tar, arc)
-            tar.add(shard / "colours.npz", arcname=f"{arc}/colours.npz", filter=normalise)
+            for name in ("colours.npz", *OPTIONAL):
+                if name == "colours.npz" or (shard / name).is_file():
+                    tar.add(shard / name, arcname=f"{arc}/{name}", filter=normalise)
             add_indexes(tar, shard, arc)
+
+
+OPTIONAL = ("categories.npz", "stats.json")  # derived files, packed when built
 
 
 def add_indexes(tar: tarfile.TarFile, corpus: Path, root: str) -> None:

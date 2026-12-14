@@ -12,6 +12,7 @@ Layout, written by `split_corpus`:
     <data>/shards.json             what the router expects: per shard, encoder -> version, count
     <data>/shards/<n>/indexes/...  shard n's index versions (same layout as a corpus)
     <data>/shards/<n>/colours.npz  colour bitmaps restricted to shard n's ids
+    <data>/shards/<n>/categories.npz  category scores restricted to them (if built)
 
 A shard is the API in shard mode with `IMGSEARCH_DATA_DIR=<data>/shards/<n>`.
 """
@@ -24,7 +25,7 @@ import base64
 import json
 import time
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +33,7 @@ from typing import Any
 
 import numpy as np
 
+from .categories import CategoryIndex
 from .colour_index import ColourIndex
 from .colours import COLOUR_NAMES
 from .corpus import CorpusPaths
@@ -40,6 +42,7 @@ from .index import IdArray, IdFilter, IndexSpec, Scores, build_index, live_vecto
 
 MANIFEST_FILE = "shards.json"
 SHARDS_DIR = "shards"
+FILTER_TERMS = ("colour", "category")  # what a router may ask a shard to filter by
 
 # A shard request and its reply are plain JSON dicts, so the same shard code serves HTTP
 # (local runs, tests) and direct Lambda invocations.
@@ -93,6 +96,7 @@ def split_corpus(
     if shards < 1:
         raise ValueError("need at least one shard")
     colours = ColourIndex.load(paths.colours)
+    categories = CategoryIndex.load(paths.categories) if paths.categories.is_file() else None
     encoders = paths.encoders()
     if not encoders:
         raise ShardError(f"no index in {paths.root}")
@@ -114,7 +118,10 @@ def split_corpus(
             version = CorpusPaths(shard_root(paths.root, n)).index_store(name).publish(index)
             manifest["shards"][n]["indexes"][name] = {"version": version, "count": len(index)}
     for n, part_ids in enumerate(bounds or []):
-        colours.restricted_to(part_ids).save(CorpusPaths(shard_root(paths.root, n)).colours)
+        part_paths = CorpusPaths(shard_root(paths.root, n))
+        colours.restricted_to(part_ids).save(part_paths.colours)
+        if categories is not None:
+            categories.restricted_to(part_ids).save(part_paths.categories)
         manifest["shards"][n]["ids"] = (
             [int(part_ids[0]), int(part_ids[-1])] if len(part_ids) else []
         )
@@ -181,8 +188,9 @@ class ShardedIndex:
         return reply
 
     def search_shards(
-        self, queries: Vectors, k: int, colour: str | None = None
+        self, queries: Vectors, k: int, terms: Mapping[str, str] | None = None
     ) -> tuple[Scores, IdArray, dict[str, float]]:
+        """`terms`: the filter each shard applies ({"colour": "red", "category": "dog"})."""
         queries = np.ascontiguousarray(queries, dtype=np.float32).reshape(-1, self.dim)
         if queries.shape[0] != 1:
             raise ValueError("sharded search takes one query at a time")
@@ -191,7 +199,7 @@ class ShardedIndex:
             "encoder": self.encoder,
             "vector": pack_vector(queries[0]),
             "k": int(k),
-            "colour": colour,
+            **{key: (terms or {}).get(key) for key in FILTER_TERMS},
         }
 
         def one(n: int) -> ShardReply:
@@ -215,10 +223,10 @@ class ShardedIndex:
     def search(
         self, queries: Vectors, k: int, allowed: IdFilter | None = None
     ) -> tuple[Scores, IdArray]:
-        if allowed is not None and allowed.name is None:
-            raise ValueError("a sharded index only takes named filters (colours)")
+        if allowed is not None and allowed.terms is None:
+            raise ValueError("a sharded index only takes named filters (colour, category)")
         scores, ids, _ = self.search_shards(
-            queries, k, allowed.name if allowed is not None else None
+            queries, k, allowed.terms if allowed is not None else None
         )
         return scores, ids
 
@@ -322,8 +330,9 @@ def make_transports(targets: Sequence[str], timeout: float) -> list[Transport]:
 
 
 class ShardService:
-    """What a shard runs: its part of each encoder's index and its colour bitmaps. No
-    encoders and no metadata, so it starts with only its index to read."""
+    """What a shard runs: its part of each encoder's index, its colour bitmaps and (if
+    built) its category scores. No encoders and no metadata, so it starts with only its
+    index to read."""
 
     def __init__(self, data_dir: Path, max_k: int) -> None:
         paths = CorpusPaths(data_dir)
@@ -334,6 +343,9 @@ class ShardService:
         self.indexes = {n: paths.index_store(n).load() for n in names}
         self.versions = {n: str(paths.index_store(n).current()) for n in names}
         self.colours = ColourIndex.load(paths.colours)
+        self.categories = (
+            CategoryIndex.load(paths.categories) if paths.categories.is_file() else None
+        )
 
     def info(self) -> dict[str, Any]:
         return {
@@ -359,11 +371,21 @@ class ShardService:
             colour = request.get("colour")
             if colour is not None and colour not in COLOUR_NAMES:
                 return {"error": f"unknown colour {colour!r}"}
+            category = request.get("category")
+            if category is not None:
+                if self.categories is None:
+                    return {"error": "this shard has no categories"}
+                self.categories.check(str(category))
             query = unpack_vector(str(request.get("vector", "")), index.dim)
         except (ValueError, TypeError) as exc:
             return {"error": str(exc)}
         start = time.perf_counter()
-        allowed = self.colours.allowed(colour) if colour is not None else None
+        allowed: IdFilter | None = None
+        if colour is not None:
+            allowed = self.colours.allowed(colour)
+        if category is not None and self.categories is not None:
+            by_category = self.categories.allowed(str(category))
+            allowed = by_category if allowed is None else allowed & by_category
         scores, ids = index.search(query, k, allowed=allowed)
         return {
             "scores": [float(s) for s in scores[0]],

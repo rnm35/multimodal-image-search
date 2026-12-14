@@ -23,14 +23,19 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from imgsearch.categories import CATEGORIES as CATEGORY_PROMPTS
+from imgsearch.categories import UnknownCategoryError
 from imgsearch.colours import COLOUR_NAMES
 from imgsearch.config import Settings, make_encoders
 from imgsearch.corpus import CorpusPaths
 from imgsearch.images import ImageError, ImageLimits, load_image
+from imgsearch.metadata import ImageRecord
 from imgsearch.search import (
     DEFAULT_TEXT_WEIGHT,
     MAX_K,
+    MAX_PAGE,
     CorpusInconsistentError,
+    GalleryPage,
     SearchResult,
     SearchService,
     UnknownColourError,
@@ -58,6 +63,8 @@ if set(Colour.__args__) != set(COLOUR_NAMES):  # keep the API enum in step with 
     raise RuntimeError("API colour enum is out of date with imgsearch.colours")
 
 K = Annotated[int, Query(ge=1, le=MAX_K)]
+Category = Annotated[str, Query(min_length=1, max_length=40, pattern=r"^[a-z]+$")]
+CategoryForm = Annotated[str | None, Form(min_length=1, max_length=40, pattern=r"^[a-z]+$")]
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
@@ -70,9 +77,8 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
-class Hit(BaseModel):
+class ImageInfo(BaseModel):
     id: int
-    score: float
     filename: str
     width: int
     height: int
@@ -82,11 +88,33 @@ class Hit(BaseModel):
     author: str | None
     licence: str | None
     source_url: str | None
+    categories: list[str]
+
+
+class Hit(ImageInfo):
+    score: float
 
 
 class SearchResponse(BaseModel):
     results: list[Hit]
     timings_ms: dict[str, float]
+
+
+class GalleryResponse(BaseModel):
+    results: list[ImageInfo]
+    next_cursor: int | None
+    total: int | None
+
+
+class CategoryInfo(BaseModel):
+    name: str
+    prompt: str
+    threshold: float
+    images: int
+
+
+class CategoriesResponse(BaseModel):
+    categories: list[CategoryInfo]
 
 
 class Health(BaseModel):
@@ -137,25 +165,41 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-def _to_response(result: SearchResult, thumbs: str = "/thumbs") -> SearchResponse:
+def _info(record: ImageRecord, categories: list[str], thumbs: str) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "filename": record.filename,
+        "width": record.width,
+        "height": record.height,
+        "thumbnail_url": f"{thumbs}/{record.id}.webp",
+        "caption": record.caption,
+        "colours": record.colours,
+        "author": record.author,
+        "licence": record.licence,
+        "source_url": record.source_url,
+        "categories": categories,
+    }
+
+
+def _to_response(
+    result: SearchResult, service: SearchService, thumbs: str = "/thumbs"
+) -> SearchResponse:
+    labels = service.categories_of([h.id for h in result.hits])
     return SearchResponse(
         results=[
-            Hit(
-                id=h.id,
-                score=round(h.score, 6),
-                filename=h.record.filename,
-                width=h.record.width,
-                height=h.record.height,
-                thumbnail_url=f"{thumbs}/{h.id}.webp",
-                caption=h.record.caption,
-                colours=h.record.colours,
-                author=h.record.author,
-                licence=h.record.licence,
-                source_url=h.record.source_url,
-            )
+            Hit(score=round(h.score, 6), **_info(h.record, labels[h.id], thumbs))
             for h in result.hits
         ],
         timings_ms=result.timings_ms,
+    )
+
+
+def _to_gallery(page: GalleryPage, service: SearchService, thumbs: str) -> GalleryResponse:
+    labels = service.categories_of([r.id for r in page.records])
+    return GalleryResponse(
+        results=[ImageInfo(**_info(r, labels[r.id], thumbs)) for r in page.records],
+        next_cursor=page.next_cursor,
+        total=page.total,
     )
 
 
@@ -239,6 +283,10 @@ def create_app(
     async def colour_error(_: Request, exc: UnknownColourError) -> JSONResponse:
         return _error(400, "unknown_colour", str(exc))
 
+    @app.exception_handler(UnknownCategoryError)
+    async def category_error(_: Request, exc: UnknownCategoryError) -> JSONResponse:
+        return _error(400, "unknown_category", str(exc))
+
     @app.exception_handler(ShardError)
     async def shard_error(request: Request, exc: ShardError) -> JSONResponse:
         log.error("shard error (request %s): %s", getattr(request.state, "request_id", "?"), exc)
@@ -276,8 +324,11 @@ def create_app(
         q: Annotated[str, Query(min_length=1, max_length=300)],
         k: K = 12,
         colour: Colour | None = None,
+        category: Category | None = None,
     ) -> SearchResponse:
-        return _to_response(service(request).search_by_text(q.strip(), k=k, colour=colour), thumbs)
+        svc = service(request)
+        result = svc.search_by_text(q.strip(), k=k, colour=colour, category=category)
+        return _to_response(result, svc, thumbs)
 
     @app.post("/api/v1/search/image")
     async def search_image(
@@ -285,11 +336,14 @@ def create_app(
         image: Annotated[UploadFile, File()],
         k: Annotated[int, Form(ge=1, le=MAX_K)] = 12,
         colour: Annotated[Colour | None, Form()] = None,
+        category: CategoryForm = None,
     ) -> SearchResponse:
         # Read at most one byte past the limit, so an oversized upload is never held whole.
         data = await image.read(settings.max_upload_bytes + 1)
         decoded = load_image(data, limits)
-        return _to_response(service(request).search_by_image(decoded, k=k, colour=colour), thumbs)
+        svc = service(request)
+        result = svc.search_by_image(decoded, k=k, colour=colour, category=category)
+        return _to_response(result, svc, thumbs)
 
     @app.post("/api/v1/search/combined")
     async def search_combined(
@@ -299,38 +353,71 @@ def create_app(
         text_weight: Annotated[float, Form(ge=0, le=1)] = DEFAULT_TEXT_WEIGHT,
         k: Annotated[int, Form(ge=1, le=MAX_K)] = 12,
         colour: Annotated[Colour | None, Form()] = None,
+        category: CategoryForm = None,
     ) -> SearchResponse:
         data = await image.read(settings.max_upload_bytes + 1)
         decoded = load_image(data, limits)
-        return _to_response(
-            service(request).search_combined(
-                decoded, q.strip(), k=k, colour=colour, text_weight=text_weight
-            ),
-            thumbs,
+        svc = service(request)
+        result = svc.search_combined(
+            decoded, q.strip(), k=k, colour=colour, text_weight=text_weight, category=category
         )
+        return _to_response(result, svc, thumbs)
 
     @app.get("/api/v1/search/colour")
     def search_colour(request: Request, colour: Colour, k: K = 12) -> SearchResponse:
-        return _to_response(service(request).browse_colour(colour, k=k), thumbs)
+        svc = service(request)
+        return _to_response(svc.browse_colour(colour, k=k), svc, thumbs)
+
+    @app.get("/api/v1/search/category")
+    def search_category(request: Request, category: Category, k: K = 12) -> SearchResponse:
+        svc = service(request)
+        return _to_response(svc.browse_category(category, k=k), svc, thumbs)
+
+    @app.get("/api/v1/categories")
+    def categories(request: Request) -> CategoriesResponse:
+        index = service(request).categories
+        if index is None:
+            return CategoriesResponse(categories=[])
+        counts = index.counts()
+        return CategoriesResponse(
+            categories=[
+                CategoryInfo(
+                    name=n,
+                    prompt=CATEGORY_PROMPTS.get(n, ""),
+                    threshold=round(float(t), 4),
+                    images=counts[n],
+                )
+                for n, t in zip(index.names, index.thresholds, strict=True)
+            ]
+        )
+
+    @app.get("/api/v1/gallery")
+    def gallery(
+        request: Request,
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 24,
+        colour: Colour | None = None,
+        category: Category | None = None,
+        licence: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    ) -> GalleryResponse:
+        """Every image in id order, a page at a time. Pass `next_cursor` back as `after`."""
+        svc = service(request)
+        page = svc.gallery(after, limit, colour=colour, category=category, licence=licence)
+        return _to_gallery(page, svc, thumbs)
+
+    @app.get("/api/v1/stats")
+    def stats(request: Request) -> dict[str, Any]:
+        """Collection statistics: counts by category, colour, licence and shape, and what
+        the bulk build dropped."""
+        return service(request).stats()
 
     @app.get("/api/v1/images/{image_id}")
-    def get_image(request: Request, image_id: int) -> Hit:
-        record = service(request).store.get(image_id)
+    def get_image(request: Request, image_id: int) -> ImageInfo:
+        svc = service(request)
+        record = svc.store.get(image_id)
         if record is None:
             raise HTTPException(status_code=404, detail="image not found")
-        return Hit(
-            id=record.id,
-            score=1.0,
-            filename=record.filename,
-            width=record.width,
-            height=record.height,
-            thumbnail_url=f"{thumbs}/{record.id}.webp",
-            caption=record.caption,
-            colours=record.colours,
-            author=record.author,
-            licence=record.licence,
-            source_url=record.source_url,
-        )
+        return ImageInfo(**_info(record, svc.categories_of([image_id])[image_id], thumbs))
 
     @app.get("/thumbs/{image_id}.webp", include_in_schema=False)
     def thumbnail(image_id: int) -> FileResponse:

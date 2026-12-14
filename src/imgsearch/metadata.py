@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS images (
@@ -221,6 +222,47 @@ class MetadataStore:
         with self._connect() as conn:
             row = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM images").fetchone()
         return int(row[0]), int(row[1])
+
+    def page(self, after: int, limit: int, licence: str | None = None) -> list[ImageRecord]:
+        """Up to `limit` records with ids above `after`, in id order (the gallery's cursor)."""
+        where, params = "id > ?", [after]
+        if licence is not None:
+            where, params = where + " AND licence = ?", [after, licence]
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {_COLUMNS} FROM images WHERE {where} ORDER BY id LIMIT ?",  # noqa: S608 - fixed text
+                [*params, limit],
+            ).fetchall()
+        return [_row_to_record(r) for r in rows]
+
+    def licences(self) -> dict[str, int]:
+        """Images per licence (None as "unknown"), most common first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT COALESCE(licence, 'unknown'), COUNT(*) AS n FROM images"
+                " GROUP BY licence ORDER BY n DESC"
+            ).fetchall()
+        return {str(r[0]): int(r[1]) for r in rows}
+
+    def shapes(self) -> dict[str, Any]:
+        """Orientation counts and the median size of the original images."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT SUM(width > height), SUM(width < height), SUM(width = height),"
+                " SUM(caption IS NOT NULL AND caption != '') FROM images"
+            ).fetchone()
+            count = int(conn.execute("SELECT COUNT(*) FROM images").fetchone()[0])
+            middle = conn.execute(
+                "SELECT width, height FROM images ORDER BY width * height LIMIT 1 OFFSET ?",
+                (count // 2,),
+            ).fetchone()
+        return {
+            "landscape": int(row[0] or 0),
+            "portrait": int(row[1] or 0),
+            "square": int(row[2] or 0),
+            "captioned": int(row[3] or 0),
+            "median_size": [int(middle[0]), int(middle[1])] if middle else None,
+        }
 
     def iter_colours(self) -> Generator[tuple[int, dict[str, float]]]:
         with self._connect() as conn:

@@ -1,0 +1,391 @@
+{
+  "corpus": "data\\train1m",
+  "encoder": "siglip2-vit-b-16-vocab8",
+  "labels": "https://storage.googleapis.com/openimages/v7/oidv7-train-annotations-human-imagelabels.csv",
+  "split": "per category, half the checked photos set the threshold, half test it",
+  "threshold_rule": "maximise recall minus false-positive rate (Youden's J)",
+  "categories": {
+    "person": {
+      "prompt": "a photo of a person.",
+      "classes": [
+        "/m/01g317"
+      ],
+      "checked_photos": 479034,
+      "present": 461536,
+      "threshold": 0.06,
+      "share_of_corpus": 0.4643,
+      "test": {
+        "recall": 0.7922,
+        "false_positive_rate": 0.4287,
+        "precision_on_checked": 0.98,
+        "average_precision": 0.9839,
+        "photos": 239250,
+        "present": 230539
+      }
+    },
+    "portrait": {
+      "prompt": "a portrait photo of a face.",
+      "classes": [
+        "/m/01dv4h"
+      ],
+      "checked_photos": 971,
+      "present": 696,
+      "threshold": 0.085,
+      "share_of_corpus": 0.0254,
+      "test": {
+        "recall": 0.5443,
+        "false_positive_rate": 0.1761,
+        "precision_on_checked": 0.8932,
+        "average_precision": 0.863,
+        "photos": 526,
+        "present": 384
+      }
+    },
+    "animal": {
+      "prompt": "a photo of an animal.",
+      "classes": [
+        "/m/0jbk"
+      ],
+      "checked_photos": 83024,
+      "present": 71122,
+      "threshold": 0.0664,
+      "share_of_corpus": 0.0784,
+      "test": {
+        "recall": 0.7756,
+        "false_positive_rate": 0.3636,
+        "precision_on_checked": 0.9278,
+        "average_precision": 0.9529,
+        "photos": 41538,
+        "present": 35622
+      }
+    },
+    "dog": {
+      "prompt": "a photo of a dog.",
+      "classes": [
+        "/m/0bt9lr"
+      ],
+      "checked_photos": 21381,
+      "present": 13242,
+      "threshold": 0.0761,
+      "share_of_corpus": 0.0143,
+      "test": {
+        "recall": 0.886,
+        "false_positive_rate": 0.0839,
+        "precision_on_checked": 0.9442,
+        "average_precision": 0.9729,
+        "photos": 10853,
+        "present": 6683
+      }
+    },
+    "cat": {
+      "prompt": "a photo of a cat.",
+      "classes": [
+        "/m/01yrx"
+      ],
+      "checked_photos": 11453,
+      "present": 8015,
+      "threshold": 0.0848,
+      "share_of_corpus": 0.0084,
+      "test": {
+        "recall": 0.9168,
+        "false_positive_rate": 0.092,
+        "precision_on_checked": 0.9585,
+        "average_precision": 0.984,
+        "photos": 5590,
+        "present": 3906
+      }
+    },
+    "bird": {
+      "prompt": "a photo of a bird.",
+      "classes": [
+        "/m/015p6"
+      ],
+      "checked_photos": 25843,
+      "present": 20734,
+      "threshold": 0.0794,
+      "share_of_corpus": 0.022,
+      "test": {
+        "recall": 0.8465,
+        "false_positive_rate": 0.124,
+        "precision_on_checked": 0.9651,
+        "average_precision": 0.9778,
+        "photos": 12926,
+        "present": 10370
+      }
+    },
+    "vehicle": {
+      "prompt": "a photo of a vehicle.",
+      "classes": [
+        "/m/07yv9"
+      ],
+      "checked_photos": 155317,
+      "present": 132378,
+      "threshold": 0.0574,
+      "share_of_corpus": 0.1172,
+      "test": {
+        "recall": 0.6503,
+        "false_positive_rate": 0.2488,
+        "precision_on_checked": 0.9381,
+        "average_precision": 0.9434,
+        "photos": 77753,
+        "present": 66320
+      }
+    },
+    "car": {
+      "prompt": "a photo of a car.",
+      "classes": [
+        "/m/0k4j"
+      ],
+      "checked_photos": 85033,
+      "present": 61923,
+      "threshold": 0.0754,
+      "share_of_corpus": 0.0453,
+      "test": {
+        "recall": 0.5905,
+        "false_positive_rate": 0.1904,
+        "precision_on_checked": 0.8938,
+        "average_precision": 0.8871,
+        "photos": 42221,
+        "present": 30855
+      }
+    },
+    "nature": {
+      "prompt": "a photo of nature.",
+      "classes": [
+        "/m/05h0n"
+      ],
+      "checked_photos": 615,
+      "present": 526,
+      "threshold": 0.0511,
+      "share_of_corpus": 0.2852,
+      "test": {
+        "recall": 0.7765,
+        "false_positive_rate": 0.3462,
+        "precision_on_checked": 0.9193,
+        "average_precision": 0.94,
+        "photos": 316,
+        "present": 264
+      }
+    },
+    "landscape": {
+      "prompt": "a photo of a landscape.",
+      "classes": [
+        "/m/025s3q0",
+        "/m/03d28y3"
+      ],
+      "checked_photos": 759,
+      "present": 548,
+      "threshold": 0.0651,
+      "share_of_corpus": 0.1343,
+      "test": {
+        "recall": 0.5735,
+        "false_positive_rate": 0.1495,
+        "precision_on_checked": 0.9091,
+        "average_precision": 0.9041,
+        "photos": 386,
+        "present": 279
+      }
+    },
+    "mountain": {
+      "prompt": "a photo of a mountain.",
+      "classes": [
+        "/m/09d_r"
+      ],
+      "checked_photos": 57105,
+      "present": 27285,
+      "threshold": 0.0505,
+      "share_of_corpus": 0.0855,
+      "test": {
+        "recall": 0.8428,
+        "false_positive_rate": 0.2134,
+        "precision_on_checked": 0.7851,
+        "average_precision": 0.8891,
+        "photos": 28595,
+        "present": 13738
+      }
+    },
+    "ocean": {
+      "prompt": "a photo of the ocean.",
+      "classes": [
+        "/m/05kq4",
+        "/m/06npx"
+      ],
+      "checked_photos": 1547,
+      "present": 1299,
+      "threshold": 0.0599,
+      "share_of_corpus": 0.0396,
+      "test": {
+        "recall": 0.7269,
+        "false_positive_rate": 0.2185,
+        "precision_on_checked": 0.9477,
+        "average_precision": 0.9577,
+        "photos": 767,
+        "present": 648
+      }
+    },
+    "tree": {
+      "prompt": "a photo of a tree.",
+      "classes": [
+        "/m/07j7r"
+      ],
+      "checked_photos": 257428,
+      "present": 197550,
+      "threshold": 0.039,
+      "share_of_corpus": 0.2277,
+      "test": {
+        "recall": 0.6717,
+        "false_positive_rate": 0.4395,
+        "precision_on_checked": 0.8347,
+        "average_precision": 0.8534,
+        "photos": 128947,
+        "present": 98990
+      }
+    },
+    "flower": {
+      "prompt": "a photo of a flower.",
+      "classes": [
+        "/m/0c9ph5"
+      ],
+      "checked_photos": 73152,
+      "present": 46889,
+      "threshold": 0.077,
+      "share_of_corpus": 0.0331,
+      "test": {
+        "recall": 0.5994,
+        "false_positive_rate": 0.1331,
+        "precision_on_checked": 0.8899,
+        "average_precision": 0.8871,
+        "photos": 36696,
+        "present": 23562
+      }
+    },
+    "sunset": {
+      "prompt": "a photo of a sunset.",
+      "classes": [
+        "/m/01b2w5"
+      ],
+      "checked_photos": 605,
+      "present": 305,
+      "threshold": 0.087,
+      "share_of_corpus": 0.0112,
+      "test": {
+        "recall": 0.8662,
+        "false_positive_rate": 0.0881,
+        "precision_on_checked": 0.9067,
+        "average_precision": 0.9575,
+        "photos": 316,
+        "present": 157
+      }
+    },
+    "food": {
+      "prompt": "a photo of food.",
+      "classes": [
+        "/m/02wbm"
+      ],
+      "checked_photos": 61808,
+      "present": 49229,
+      "threshold": 0.0638,
+      "share_of_corpus": 0.0459,
+      "test": {
+        "recall": 0.7087,
+        "false_positive_rate": 0.1612,
+        "precision_on_checked": 0.9448,
+        "average_precision": 0.958,
+        "photos": 30954,
+        "present": 24634
+      }
+    },
+    "building": {
+      "prompt": "a photo of a building.",
+      "classes": [
+        "/m/0cgh4"
+      ],
+      "checked_photos": 157763,
+      "present": 117053,
+      "threshold": 0.0833,
+      "share_of_corpus": 0.0847,
+      "test": {
+        "recall": 0.5204,
+        "false_positive_rate": 0.313,
+        "precision_on_checked": 0.8284,
+        "average_precision": 0.837,
+        "photos": 79040,
+        "present": 58789
+      }
+    },
+    "city": {
+      "prompt": "a photo of a city.",
+      "classes": [
+        "/m/01n32"
+      ],
+      "checked_photos": 656,
+      "present": 499,
+      "threshold": 0.0515,
+      "share_of_corpus": 0.2069,
+      "test": {
+        "recall": 0.9105,
+        "false_positive_rate": 0.2817,
+        "precision_on_checked": 0.9213,
+        "average_precision": 0.9648,
+        "photos": 328,
+        "present": 257
+      }
+    },
+    "art": {
+      "prompt": "a photo of art.",
+      "classes": [
+        "/m/0jjw",
+        "/m/05qdh"
+      ],
+      "checked_photos": 43718,
+      "present": 26896,
+      "threshold": 0.0636,
+      "share_of_corpus": 0.1746,
+      "test": {
+        "recall": 0.6022,
+        "false_positive_rate": 0.194,
+        "precision_on_checked": 0.8311,
+        "average_precision": 0.8494,
+        "photos": 21984,
+        "present": 13479
+      }
+    },
+    "sports": {
+      "prompt": "a photo of sports.",
+      "classes": [
+        "/m/06ntj"
+      ],
+      "checked_photos": 857,
+      "present": 435,
+      "threshold": 0.0699,
+      "share_of_corpus": 0.0635,
+      "test": {
+        "recall": 0.7302,
+        "false_positive_rate": 0.106,
+        "precision_on_checked": 0.8722,
+        "average_precision": 0.8982,
+        "photos": 432,
+        "present": 215
+      }
+    },
+    "technology": {
+      "prompt": "a photo of technology.",
+      "classes": [
+        "/m/07c1v",
+        "/m/0bs7_0t"
+      ],
+      "checked_photos": 1351,
+      "present": 957,
+      "threshold": 0.0686,
+      "share_of_corpus": 0.0704,
+      "test": {
+        "recall": 0.5758,
+        "false_positive_rate": 0.1073,
+        "precision_on_checked": 0.9367,
+        "average_precision": 0.9193,
+        "photos": 665,
+        "present": 488
+      }
+    }
+  }
+}

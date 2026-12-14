@@ -38,7 +38,7 @@ class ColourIndex:
         return cls(*_summarise(store.iter_colours(), size), fingerprint)
 
     def allowed(self, colour: str) -> IdFilter:
-        return IdFilter(self.bitmaps[COLOUR_NAMES.index(colour)], name=colour)
+        return IdFilter(self.bitmaps[COLOUR_NAMES.index(colour)], terms={"colour": colour})
 
     def restricted_to(self, ids: npt.NDArray[np.int64]) -> ColourIndex:
         """The bitmaps for `ids` only, for a shard that holds just those images. A shard

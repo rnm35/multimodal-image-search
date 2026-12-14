@@ -9,6 +9,7 @@ query uses in one assignment. A query that already started finishes on the old v
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from .categories import CategoryIndex, UnknownCategoryError
 from .colour_index import TOP_IMAGES, ColourIndex
 from .colours import COLOUR_NAMES
 from .corpus import CorpusPaths
@@ -25,6 +27,7 @@ from .encoders.base import ImageEncoder, TextEncoder, Vectors, l2_normalise
 from .index import IdArray, IdFilter, Scores, VectorIndex
 from .metadata import ImageRecord, MetadataStore
 from .shards import ShardedIndex, Transport, read_manifest
+from .stats import load_or_build_stats
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +63,16 @@ class SearchHit:
 
 
 @dataclass(frozen=True)
+class GalleryPage:
+    records: list[ImageRecord]
+    next_cursor: int | None  # pass as `after` for the next page; None at the end
+    total: int | None  # images matching the filters (None if counting would be slow)
+
+
+MAX_PAGE = 100
+
+
+@dataclass(frozen=True)
 class SearchResult:
     hits: list[SearchHit]
     timings_ms: dict[str, float] = field(default_factory=dict[str, float])
@@ -83,6 +96,7 @@ class _State:
     image_index: VectorIndex | ShardedIndex
     text_index: VectorIndex | ShardedIndex
     colours: ColourIndex
+    categories: CategoryIndex | None
     versions: dict[str, str]
 
 
@@ -104,6 +118,8 @@ class SearchService:
         self.image_encoder = image_encoder
         self.text_encoder = text_encoder
         self._shards = list(shards) if shards else None
+        self._stats: dict[str, Any] | None = None
+        self._stats_lock = threading.Lock()
         self._pool = (
             ThreadPoolExecutor(max_workers=4 * len(self._shards), thread_name_prefix="shard")
             if self._shards
@@ -135,6 +151,7 @@ class SearchService:
             image_index=indexes[self.image_encoder.name],
             text_index=indexes[self.text_encoder.name],
             colours=ColourIndex.load_or_build(self.paths.colours, self.store),
+            categories=CategoryIndex.load_current(self.paths.categories, self.store),
             versions=versions,
         )
 
@@ -156,6 +173,7 @@ class SearchService:
             image_index=indexes[self.image_encoder.name],
             text_index=indexes[self.text_encoder.name],
             colours=ColourIndex.load_or_build(self.paths.colours, self.store),
+            categories=CategoryIndex.load_current(self.paths.categories, self.store),
             versions={n: "+".join(i.versions) for n, i in indexes.items()},
         )
 
@@ -191,6 +209,8 @@ class SearchService:
         if versions == self._state.versions:
             return False
         self._state = self._load(versions)
+        with self._stats_lock:
+            self._stats = None
         log.info("switched to index versions %s", versions)
         return True
 
@@ -209,25 +229,44 @@ class SearchService:
     def __len__(self) -> int:
         return len(self._state.image_index)
 
+    @property
+    def categories(self) -> CategoryIndex | None:
+        return self._state.categories
+
+    def categories_of(self, ids: Sequence[int]) -> dict[int, list[str]]:
+        categories = self._state.categories
+        return {i: categories.of(i) if categories else [] for i in ids}
+
     @staticmethod
-    def _allowed(state: _State, colour: str | None) -> IdFilter | None:
-        if colour is None:
-            return None
-        if colour not in COLOUR_NAMES:
-            raise UnknownColourError(f"unknown colour {colour!r}")
-        return state.colours.allowed(colour)
+    def _category_index(state: _State) -> CategoryIndex:
+        if state.categories is None:
+            raise UnknownCategoryError("this corpus has no categories")
+        return state.categories
+
+    @staticmethod
+    def _allowed(state: _State, colour: str | None, category: str | None) -> IdFilter | None:
+        allowed: IdFilter | None = None
+        if colour is not None:
+            if colour not in COLOUR_NAMES:
+                raise UnknownColourError(f"unknown colour {colour!r}")
+            allowed = state.colours.allowed(colour)
+        if category is not None:
+            by_category = SearchService._category_index(state).allowed(category)
+            allowed = by_category if allowed is None else allowed & by_category
+        return allowed
 
     @staticmethod
     def _search(
         index: VectorIndex | ShardedIndex,
         query: np.ndarray,
         k: int,
-        colour: str | None,
         allowed: IdFilter | None,
         timer: _Timer,
     ) -> tuple[Scores, IdArray]:
         if isinstance(index, ShardedIndex):
-            scores, ids, timings = index.search_shards(query, k, colour)
+            scores, ids, timings = index.search_shards(
+                query, k, allowed.terms if allowed is not None else None
+            )
             timer.lap("search")
             timer.timings.update(timings)
         else:
@@ -247,23 +286,29 @@ class SearchService:
         return SearchResult(hits=hits, timings_ms=timer.timings)
 
     def search_by_image(
-        self, image: Image.Image, k: int = 10, colour: str | None = None
+        self,
+        image: Image.Image,
+        k: int = 10,
+        colour: str | None = None,
+        category: str | None = None,
     ) -> SearchResult:
         timer = _Timer()
         state = self._state
-        allowed = self._allowed(state, colour)
+        allowed = self._allowed(state, colour, category)
         query = self.image_encoder.encode_images([image])
         timer.lap("encode")
-        scores, ids = self._search(state.image_index, query, min(k, MAX_K), colour, allowed, timer)
+        scores, ids = self._search(state.image_index, query, min(k, MAX_K), allowed, timer)
         return self._hits(scores, ids, timer)
 
-    def search_by_text(self, text: str, k: int = 10, colour: str | None = None) -> SearchResult:
+    def search_by_text(
+        self, text: str, k: int = 10, colour: str | None = None, category: str | None = None
+    ) -> SearchResult:
         timer = _Timer()
         state = self._state
-        allowed = self._allowed(state, colour)
+        allowed = self._allowed(state, colour, category)
         query = self.text_encoder.encode_texts([text])
         timer.lap("encode")
-        scores, ids = self._search(state.text_index, query, min(k, MAX_K), colour, allowed, timer)
+        scores, ids = self._search(state.text_index, query, min(k, MAX_K), allowed, timer)
         return self._hits(scores, ids, timer)
 
     def search_combined(
@@ -273,19 +318,20 @@ class SearchService:
         k: int = 10,
         colour: str | None = None,
         text_weight: float = DEFAULT_TEXT_WEIGHT,
+        category: str | None = None,
     ) -> SearchResult:
         """Images like `image`, changed as `text` says. Both halves of the query come from
         the text encoder: only its image vectors share a space with text."""
         timer = _Timer()
         state = self._state
-        allowed = self._allowed(state, colour)
+        allowed = self._allowed(state, colour, category)
         query = combine(
             self.text_encoder.encode_images([image]),
             self.text_encoder.encode_texts([text]),
             text_weight,
         )
         timer.lap("encode")
-        scores, ids = self._search(state.text_index, query, min(k, MAX_K), colour, allowed, timer)
+        scores, ids = self._search(state.text_index, query, min(k, MAX_K), allowed, timer)
         return self._hits(scores, ids, timer)
 
     def browse_colour(self, colour: str, k: int = 10) -> SearchResult:
@@ -302,3 +348,69 @@ class SearchService:
         ]
         timer.lap("metadata")
         return SearchResult(hits=hits, timings_ms=timer.timings)
+
+    def browse_category(self, category: str, k: int = 10) -> SearchResult:
+        """The images that match `category` best; score = cosine to its prompt."""
+        timer = _Timer()
+        categories = self._category_index(self._state)
+        ids = categories.best(category, min(k, MAX_K))
+        records = self.store.get_many(ids)
+        column = categories.check(category)
+        hits = [
+            SearchHit(id=r.id, score=float(categories.scores[r.id, column]), record=r)
+            for r in records
+            if r is not None
+        ]
+        timer.lap("metadata")
+        return SearchResult(hits=hits, timings_ms=timer.timings)
+
+    def gallery(
+        self,
+        after: int = 0,
+        limit: int = 24,
+        colour: str | None = None,
+        category: str | None = None,
+        licence: str | None = None,
+    ) -> GalleryPage:
+        """Every image in id order, a page at a time, optionally filtered. Cursor paging:
+        each page costs the same however deep it is (an offset would rescan the skipped
+        rows)."""
+        limit = max(1, min(limit, MAX_PAGE))
+        allowed = self._allowed(self._state, colour, category)
+        if allowed is None:
+            records = self.store.page(after, limit + 1, licence)
+            # Counting by licence scans every row (no index on it): use the stats' counts.
+            total = self.stats()["licences"].get(licence, 0) if licence else len(self)
+        else:
+            records = self._filtered_page(allowed.ids(), after, limit + 1, licence)
+            total = allowed.count if licence is None else None
+        more = len(records) > limit
+        records = records[:limit]
+        return GalleryPage(records, records[-1].id if more else None, total)
+
+    def _filtered_page(
+        self, ids: IdArray, after: int, want: int, licence: str | None
+    ) -> list[ImageRecord]:
+        ids = ids[ids > after]
+        found: list[ImageRecord] = []
+        start, chunk = 0, want
+        while start < len(ids) and len(found) < want:
+            batch = [int(i) for i in ids[start : start + chunk]]
+            found += [
+                r
+                for r in self.store.get_many(batch)
+                if r is not None and (licence is None or r.licence == licence)
+            ]
+            start += chunk
+            chunk = min(chunk * 4, 4096)  # a rare licence needs wider reads
+        return found[:want]
+
+    def stats(self) -> dict[str, Any]:
+        """Collection statistics (see imgsearch.stats), worked out on first use."""
+        with self._stats_lock:
+            if self._stats is None:
+                state = self._state
+                self._stats = load_or_build_stats(
+                    self.paths, self.store, state.colours, state.categories
+                )
+            return self._stats

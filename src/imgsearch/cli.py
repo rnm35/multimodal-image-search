@@ -137,6 +137,54 @@ def _index_split(args: argparse.Namespace) -> int:
     return 0
 
 
+def _categories_build(args: argparse.Namespace) -> int:
+    """Score every image against the category prompts (see imgsearch.categories)."""
+    import time
+
+    from .categories import CategoryIndex, batched, fingerprint_of
+    from .metadata import MetadataStore
+
+    paths = CorpusPaths(args.data_dir)
+    _, text_encoder = make_encoders(Settings())
+    start = time.perf_counter()
+    index = paths.index_store(text_encoder.name).load(args.version)
+    ids, vectors = live_vectors(index)
+    store = MetadataStore(paths.metadata, read_only=True)
+    size = store.extent()[1] + 1
+    categories = CategoryIndex.build(
+        batched(ids, vectors), size, text_encoder, fingerprint_of(store)
+    )
+    categories.save(paths.categories)
+    for name, count in sorted(categories.counts().items(), key=lambda c: -c[1]):
+        print(f"{name:12s} {count:>9,}")
+    print(f"{len(ids):,} images scored in {time.perf_counter() - start:.1f} s")
+    return 0
+
+
+def _stats_build(args: argparse.Namespace) -> int:
+    """Work out the collection statistics once and save them (see imgsearch.stats)."""
+    import time
+
+    from .categories import CategoryIndex
+    from .colour_index import ColourIndex
+    from .metadata import MetadataStore
+    from .stats import build_stats, save_stats
+
+    paths = CorpusPaths(args.data_dir)
+    start = time.perf_counter()
+    store = MetadataStore(paths.metadata, read_only=True)
+    stats = build_stats(
+        paths,
+        store,
+        ColourIndex.load_or_build(paths.colours, store),
+        CategoryIndex.load_current(paths.categories, store),
+    )
+    save_stats(paths, stats)
+    print(json.dumps(stats, indent=2))
+    print(f"built in {time.perf_counter() - start:.1f} s", file=sys.stderr)
+    return 0
+
+
 def _index_activate(args: argparse.Namespace) -> int:
     paths = CorpusPaths(args.data_dir)
     for name in paths.encoders():
@@ -206,14 +254,12 @@ def _build_assemble(args: argparse.Namespace) -> int:
     from .bulk.safety import unsafe_screen
 
     _, encoder = make_encoders(Settings())
+    paths = CorpusPaths(args.data_dir)
     report = assemble(
-        load_shards(args.out),
-        args.out,
-        CorpusPaths(args.data_dir),
-        encoder,
-        unsafe_screen(encoder),
-        _spec(args),
+        load_shards(args.out), args.out, paths, encoder, unsafe_screen(encoder), _spec(args)
     )
+    # Kept with the corpus for the stats page (what was dropped, and why).
+    paths.ingest_report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     return 0
 
@@ -312,6 +358,23 @@ def main(argv: list[str] | None = None) -> int:
     rollback = idx.add_parser("rollback", help="switch back to the previously active version")
     rollback.add_argument("--data-dir", type=Path, default=Settings().data_dir)
     rollback.set_defaults(func=_index_rollback)
+
+    cats = sub.add_parser("categories", help="zero-shot categories").add_subparsers(
+        dest="categories_command", required=True
+    )
+    cat_build = cats.add_parser("build", help="score every image against the categories")
+    cat_build.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    cat_build.add_argument(
+        "--version", help="index version to read the vectors from (best: full precision)"
+    )
+    cat_build.set_defaults(func=_categories_build)
+
+    stats = sub.add_parser("stats", help="collection statistics").add_subparsers(
+        dest="stats_command", required=True
+    )
+    stats_build = stats.add_parser("build", help="work out and save the statistics")
+    stats_build.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    stats_build.set_defaults(func=_stats_build)
 
     serve = sub.add_parser("serve", help="run the API locally")
     serve.add_argument("--host", default="127.0.0.1")

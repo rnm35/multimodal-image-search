@@ -4,6 +4,9 @@ Layout of a data directory:
 
     metadata.sqlite              image records (stable integer ids)
     colours.npz                 colour filter, derived from the metadata
+    categories.npz              zero-shot categories, derived from the index (optional)
+    ingest.json                  what a bulk build kept and dropped (optional)
+    stats.json                   collection statistics, derived from the rest (optional)
     thumbs/<id>.webp             256 px thumbnails served to the UI
     indexes/<encoder>/           one vector index per encoder, versioned (see index_store)
 
@@ -58,6 +61,18 @@ class CorpusPaths:
     @property
     def colours(self) -> Path:
         return self.root / "colours.npz"
+
+    @property
+    def categories(self) -> Path:
+        return self.root / "categories.npz"
+
+    @property
+    def ingest_report(self) -> Path:
+        return self.root / "ingest.json"
+
+    @property
+    def stats(self) -> Path:
+        return self.root / "stats.json"
 
     def index_dir(self, encoder_name: str) -> Path:
         return self.root / "indexes" / encoder_name

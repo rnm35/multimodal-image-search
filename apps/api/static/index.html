@@ -8,6 +8,7 @@
   :root { --bg:#f7f7f8; --fg:#1b1b1f; --muted:#6b6b75; --card:#fff; --line:#dedee3; --accent:#2f5bd3; }
   @media (prefers-color-scheme: dark) { :root { --bg:#141417; --fg:#ececf1; --muted:#9a9aa5; --card:#1e1e23; --line:#33333b; --accent:#7f9cf5; } }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width:1100px; margin:0 auto; padding:16px; }
   h1 { font-size:20px; margin:4px 0 12px; }
@@ -22,6 +23,15 @@
   figcaption { padding:6px 8px; font-size:12px; color:var(--muted); }
   figcaption a { color:inherit; }
   figcaption b { color:var(--fg); font-weight:600; }
+  .tags { color:var(--accent); }
+  #more { margin:14px auto; display:block; }
+  #stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px; }
+  #stats section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  #stats h2 { font-size:14px; margin:0 0 6px; }
+  #stats table { width:100%; border-collapse:collapse; font-size:13px; }
+  #stats td { padding:2px 0; }
+  #stats td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  #stats td.p { text-align:right; color:var(--muted); width:4.5em; font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
@@ -36,30 +46,53 @@
   <form id="colour-form">
     <label for="colour">Colour</label>
     <select id="colour"><option value="">any</option></select>
-    <button type="button" id="browse">Browse colour</button>
+    <label for="category">Category</label>
+    <select id="category"><option value="">any</option></select>
+    <button type="button" id="browse">Browse</button>
+    <button type="button" id="gallery">Gallery</button>
+    <button type="button" id="show-stats">Collection stats</button>
   </form>
   <div id="status" role="status"></div>
   <div id="grid"></div>
+  <button type="button" id="more" hidden>Load more</button>
+  <div id="stats" hidden></div>
 </main>
 <script>
 const COLOURS = ["red","orange","yellow","green","cyan","blue","purple","pink","brown","black","grey","white"];
 const $ = (id) => document.getElementById(id);
 for (const c of COLOURS) $("colour").add(new Option(c, c));
+fetch("/api/v1/categories").then((r) => r.json()).then((body) => {
+  for (const c of body.categories ?? []) $("category").add(new Option(c.name, c.name));
+}).catch(() => {});
+const filters = () => {
+  const f = {};
+  if ($("colour").value) f.colour = $("colour").value;
+  if ($("category").value) f.category = $("category").value;
+  return f;
+};
+const fmt = (n) => n.toLocaleString("en-GB");
 
-function render(data) {
+function render(data, append = false) {
   const grid = $("grid");
-  grid.replaceChildren();
+  if (!append) grid.replaceChildren();
+  $("stats").hidden = true; grid.hidden = false;
   const t = data.timings_ms || {};
-  $("status").textContent = `${data.results.length} results · ` +
-    Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ");
+  $("status").textContent = data.total !== undefined
+    ? `${fmt(grid.childElementCount + data.results.length)} of ${data.total === null ? "?" : fmt(data.total)} images`
+    : `${data.results.length} results · ` + Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ");
   for (const r of data.results) {
     const fig = document.createElement("figure");
     const img = document.createElement("img");
     img.src = r.thumbnail_url; img.alt = r.caption || r.filename; img.loading = "lazy";
     const cap = document.createElement("figcaption");
     const b = document.createElement("b");
-    b.textContent = r.score.toFixed(3);
-    cap.append(b, ` · ${r.filename}`);
+    if (r.score !== undefined) { b.textContent = r.score.toFixed(3); cap.append(b, " · "); }
+    cap.append(r.filename);
+    if (r.categories?.length) {
+      const tags = document.createElement("span");
+      tags.className = "tags"; tags.textContent = r.categories.slice(0, 4).join(", ");
+      cap.append(document.createElement("br"), tags);
+    }
     if (r.caption) cap.append(document.createElement("br"), r.caption);
     if (r.author && /^https:\/\//.test(r.source_url ?? "")) {
       const credit = document.createElement("a");
@@ -75,14 +108,57 @@ function render(data) {
   }
 }
 
-async function run(promise) {
-  $("status").textContent = "Searching…";
+async function run(promise, append = false) {
+  if (!append) $("status").textContent = "Searching…";
+  $("more").hidden = true;
   try {
     const res = await promise;
     const body = await res.json();
-    if (!res.ok) { $("status").textContent = `Error: ${body.error?.message ?? res.status}`; return; }
-    render(body);
-  } catch (e) { $("status").textContent = "Network error"; }
+    if (!res.ok) { $("status").textContent = `Error: ${body.error?.message ?? res.status}`; return null; }
+    render(body, append);
+    return body;
+  } catch (e) { $("status").textContent = "Network error"; return null; }
+}
+
+let cursor = null;
+async function galleryPage(append) {
+  const p = new URLSearchParams({ limit: "48", ...filters() });
+  if (append && cursor !== null) p.set("after", String(cursor));
+  const body = await run(fetch(`/api/v1/gallery?${p}`), append);
+  cursor = body?.next_cursor ?? null;
+  $("more").hidden = cursor === null;
+}
+
+function table(title, counts, total) {
+  const section = document.createElement("section");
+  const h = document.createElement("h2"); h.textContent = title;
+  const t = document.createElement("table");
+  for (const [name, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+    const row = t.insertRow();
+    row.insertCell().textContent = name.replace(/^https:\/\/creativecommons.org\/licenses\/by\/2.0\/$/, "CC BY 2.0");
+    const c = row.insertCell(); c.className = "n"; c.textContent = fmt(n);
+    const pc = row.insertCell(); pc.className = "p"; pc.textContent = `${(100 * n / total).toFixed(1)}%`;
+  }
+  section.append(h, t);
+  return section;
+}
+
+async function showStats() {
+  $("status").textContent = "Loading…";
+  const res = await fetch("/api/v1/stats");
+  const s = await res.json();
+  if (!res.ok) { $("status").textContent = `Error: ${s.error?.message ?? res.status}`; return; }
+  const box = $("stats");
+  box.replaceChildren();
+  const ingest = s.ingest ? { indexed: s.ingest.indexed, "dropped as unsafe": s.ingest.unsafe, "dropped as duplicates": s.ingest.duplicates, "failed to download": Object.values(s.ingest.failed ?? {}).reduce((a, b) => a + b, 0) } : null;
+  if (ingest) box.append(table(`Ingest (of ${fmt(s.ingest.manifest)} chosen)`, ingest, s.ingest.manifest));
+  if (s.categories) box.append(table("Categories (an image can be in several)", s.categories.counts, s.images));
+  box.append(table(`Colours (at least ${100 * s.colours.min_fraction}% of the image)`, s.colours.counts, s.images));
+  const { median_size, captioned, ...shapes } = s.shapes;
+  box.append(table("Shape", shapes, s.images));
+  box.append(table("Licences", s.licences, s.images));
+  $("grid").hidden = true; $("more").hidden = true; box.hidden = false;
+  $("status").textContent = `${fmt(s.images)} images · median size ${median_size?.join(" × ") ?? "?"} px`;
 }
 
 const hasPhoto = () => $("file").files.length > 0;
@@ -94,24 +170,26 @@ showMix();
 
 $("search-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const colour = $("colour").value;
   if (!hasPhoto()) {
     if (!query()) { $("status").textContent = "Describe an image, choose a photo, or both"; return; }
-    const p = new URLSearchParams({ q: query(), k: "24" });
-    if (colour) p.set("colour", colour);
-    run(fetch(`/api/v1/search/text?${p}`));
+    run(fetch(`/api/v1/search/text?${new URLSearchParams({ q: query(), k: "24", ...filters() })}`));
     return;
   }
   const fd = new FormData();
   fd.set("image", $("file").files[0]); fd.set("k", "24");
-  if (colour) fd.set("colour", colour);
+  for (const [k, v] of Object.entries(filters())) fd.set(k, v);
   if (query()) { fd.set("q", query()); fd.set("text_weight", $("weight").value); }
   run(fetch(`/api/v1/search/${query() ? "combined" : "image"}`, { method: "POST", body: fd }));
 });
 $("browse").addEventListener("click", () => {
-  if (!$("colour").value) { $("status").textContent = "Pick a colour first"; return; }
-  run(fetch(`/api/v1/search/colour?colour=${$("colour").value}&k=24`));
+  const { colour, category } = filters();
+  if (category) run(fetch(`/api/v1/search/category?${new URLSearchParams({ category, k: "48" })}`));
+  else if (colour) run(fetch(`/api/v1/search/colour?${new URLSearchParams({ colour, k: "48" })}`));
+  else $("status").textContent = "Pick a colour or a category first";
 });
+$("gallery").addEventListener("click", () => galleryPage(false));
+$("more").addEventListener("click", () => galleryPage(true));
+$("show-stats").addEventListener("click", showStats);
 </script>
 </body>
 </html>
