@@ -185,6 +185,20 @@ def _stats_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _labels_join(args: argparse.Namespace) -> int:
+    """Index the labels a person marked present on each photo (see imgsearch.labels)."""
+    from .labels import build_label_index, photo_ids, read_class_names, read_present_labels
+    from .metadata import MetadataStore
+
+    paths = CorpusPaths(args.data_dir)
+    store = MetadataStore(paths.metadata, read_only=True)
+    labels = read_present_labels(args.labels, photo_ids(store), read_class_names(args.classes))
+    report = build_label_index(paths.labels, labels, source=args.labels.name)
+    report["corpus_photos"] = store.count()
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def _index_activate(args: argparse.Namespace) -> int:
     paths = CorpusPaths(args.data_dir)
     for name in paths.encoders():
@@ -371,6 +385,19 @@ def main(argv: list[str] | None = None) -> int:
         "--version", help="index version to read the vectors from (best: full precision)"
     )
     cat_build.set_defaults(func=_categories_build)
+
+    labels = sub.add_parser("labels", help="Open Images labels for keyword search").add_subparsers(
+        dest="labels_command", required=True
+    )
+    join = labels.add_parser("join", help="index the human-verified labels of the corpus photos")
+    join.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    join.add_argument(
+        "--labels", type=Path, required=True, help="human-verified image labels (Google's CSV)"
+    )
+    join.add_argument(
+        "--classes", type=Path, required=True, help="class descriptions (Google's CSV)"
+    )
+    join.set_defaults(func=_labels_join)
 
     stats = sub.add_parser("stats", help="collection statistics").add_subparsers(
         dest="stats_command", required=True

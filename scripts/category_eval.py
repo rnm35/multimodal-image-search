@@ -1,12 +1,15 @@
 """Set and measure the zero-shot category thresholds against Open Images' human labels.
 
 uv run python scripts/category_eval.py fetch data/train1m data/openimages/labels/train1m.csv
+uv run python scripts/category_eval.py fetch data/train1m \\
+    data/openimages/labels/train1m-all.csv --all-classes
 uv run python scripts/category_eval.py evaluate data/train1m data/openimages/labels/train1m.csv \\
     eval/categories/train1m.json --version <full-precision index version>
 
 `fetch` streams Google's human-verified image labels for the training set (2.7 GB) and
 keeps only the rows for photos in the corpus and classes behind the categories, so only a
-few MB reach the disk. `evaluate` scores every labelled photo against each category's
+few MB reach the disk (with `--all-classes`, every class: the label search, `imgsearch
+labels join`, needs them all). `evaluate` scores every labelled photo against each category's
 prompt (cosine, from the stored vectors), picks each category's threshold on one half of
 the photos and reports how it does on the other half.
 
@@ -85,7 +88,7 @@ def corpus_photos(corpus: Path) -> dict[str, int]:
     }
 
 
-def fetch(corpus: Path, out: Path) -> None:
+def fetch(corpus: Path, out: Path, all_classes: bool = False) -> None:
     photos = corpus_photos(corpus)
     wanted = {mid for mids in CLASSES.values() for mid in mids}
     if set(CLASSES) != set(CATEGORIES):
@@ -100,7 +103,7 @@ def fetch(corpus: Path, out: Path) -> None:
         writer.writerow(header)
         for row in reader:
             rows += 1
-            if row[2] in wanted and row[0] in photos:
+            if row[0] in photos and (all_classes or row[2] in wanted):
                 writer.writerow(row)
                 kept += 1
             if rows % 5_000_000 == 0:
@@ -206,6 +209,7 @@ def main() -> None:
     f = sub.add_parser("fetch")
     f.add_argument("corpus", type=Path)
     f.add_argument("out", type=Path)
+    f.add_argument("--all-classes", action="store_true", help="keep every class")
     e = sub.add_parser("evaluate")
     e.add_argument("corpus", type=Path)
     e.add_argument("labels", type=Path)
@@ -213,7 +217,7 @@ def main() -> None:
     e.add_argument("--version", help="index version with full-precision vectors")
     args = parser.parse_args()
     if args.command == "fetch":
-        fetch(args.corpus, args.out)
+        fetch(args.corpus, args.out, args.all_classes)
     else:
         evaluate(args.corpus, args.labels, args.out, args.version)
 

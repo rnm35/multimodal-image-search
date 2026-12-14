@@ -92,6 +92,15 @@ class IdFilter:
     def count(self) -> int:
         return int(np.unpackbits(self.bitmap).sum())
 
+    def contains(self, ids: IdArray) -> npt.NDArray[np.bool_]:
+        """Which of `ids` are allowed (ids beyond the bitmap are not)."""
+        ids = np.asarray(ids, dtype=np.int64)
+        inside = (ids >= 0) & (ids < len(self.bitmap) * 8)
+        out = np.zeros(len(ids), dtype=np.bool_)
+        safe = ids[inside]
+        out[inside] = (self.bitmap[safe >> 3] >> (safe & 7)) & 1 == 1
+        return out
+
     def ids(self) -> IdArray:
         return np.flatnonzero(np.unpackbits(self.bitmap, bitorder="little")).astype(np.int64)
 

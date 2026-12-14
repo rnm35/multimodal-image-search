@@ -43,6 +43,7 @@
     <input id="file" type="file" aria-label="Photo to search with" accept="image/jpeg,image/png,image/webp">
     <button>Search</button>
     <button type="button" id="caption" hidden>Caption photo</button>
+    <label id="hybrid-box" title="Also match the words against the photos' Open Images labels"><input id="hybrid" type="checkbox" checked> match labels too</label>
     <label id="mix" hidden>photo <input id="weight" type="range" min="0" max="1" step="0.05" value="0.75" aria-label="Balance between photo and text"> text</label>
   </form>
   <form id="colour-form">
@@ -96,6 +97,11 @@ function render(data, append = false) {
       tags.className = "tags"; tags.textContent = r.categories.slice(0, 4).join(", ");
       cap.append(document.createElement("br"), tags);
     }
+    if (r.labels?.length) {
+      const labels = document.createElement("span");
+      labels.className = "tags"; labels.textContent = "Labels: " + r.labels.slice(0, 6).join(", ");
+      cap.append(document.createElement("br"), labels);
+    }
     if (r.caption) cap.append(document.createElement("br"), r.caption);
     if (r.author && /^https:\/\//.test(r.source_url ?? "")) {
       const credit = document.createElement("a");
@@ -117,6 +123,11 @@ async function run(promise, append = false) {
   try {
     const res = await promise;
     const body = await res.json();
+    if (body.error?.code === "no_labels") {
+      // This collection has no label index: search with vectors alone from now on.
+      $("hybrid").checked = false; $("hybrid-box").remove();
+      $("search-form").requestSubmit(); return null;
+    }
     if (!res.ok) { $("status").textContent = `Error: ${body.error?.message ?? res.status}`; return null; }
     render(body, append);
     return body;
@@ -169,6 +180,7 @@ const query = () => $("q").value.trim();
 const showMix = () => {
   $("mix").hidden = !(hasPhoto() && query());
   $("caption").hidden = !hasPhoto();
+  if ($("hybrid-box")) $("hybrid-box").hidden = hasPhoto();
 };
 $("q").addEventListener("input", showMix);
 $("file").addEventListener("change", showMix);
@@ -178,7 +190,8 @@ $("search-form").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!hasPhoto()) {
     if (!query()) { $("status").textContent = "Describe an image, choose a photo, or both"; return; }
-    run(fetch(`/api/v1/search/text?${new URLSearchParams({ q: query(), k: "24", ...filters() })}`));
+    const hybrid = $("hybrid")?.checked ? { hybrid: "true" } : {};
+    run(fetch(`/api/v1/search/text?${new URLSearchParams({ q: query(), k: "24", ...filters(), ...hybrid })}`));
     return;
   }
   const fd = new FormData();

@@ -217,6 +217,13 @@ class MetadataStore:
         with self._connect() as conn:
             return [int(r[0]) for r in conn.execute("SELECT id FROM images ORDER BY id")]
 
+    def filenames(self) -> list[tuple[int, str]]:
+        """(id, filename) of every image, by id."""
+        with self._connect() as conn:
+            return [
+                (r[0], r[1]) for r in conn.execute("SELECT id, filename FROM images ORDER BY id")
+            ]
+
     def extent(self) -> tuple[int, int]:
         """Number of images and highest id."""
         with self._connect() as conn:

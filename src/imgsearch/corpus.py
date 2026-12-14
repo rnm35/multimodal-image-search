@@ -5,6 +5,7 @@ Layout of a data directory:
     metadata.sqlite              image records (stable integer ids)
     colours.npz                 colour filter, derived from the metadata
     categories.npz              zero-shot categories, derived from the index (optional)
+    labels.sqlite                Open Images labels for keyword search (optional)
     ingest.json                  what a bulk build kept and dropped (optional)
     stats.json                   collection statistics, derived from the rest (optional)
     thumbs/<id>.webp             256 px thumbnails served to the UI
@@ -65,6 +66,10 @@ class CorpusPaths:
     @property
     def categories(self) -> Path:
         return self.root / "categories.npz"
+
+    @property
+    def labels(self) -> Path:
+        return self.root / "labels.sqlite"
 
     @property
     def ingest_report(self) -> Path:

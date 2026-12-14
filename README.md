@@ -31,7 +31,7 @@ ONNX Runtime, without PyTorch. Ingest can be resumed: re-running it skips images
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/search/image` | multipart `image` (JPEG/PNG/WebP), optional `k`, `colour`, `category` |
-| `GET` | `/api/v1/search/text?q=&k=&colour=&category=` | text-to-image search |
+| `GET` | `/api/v1/search/text?q=&k=&colour=&category=&hybrid=` | text-to-image search; `hybrid=true` also matches the photos' Open Images labels (BM25) |
 | `POST` | `/api/v1/search/combined` | photo plus text ("like this, but on a beach"): `image`, `q`, optional `text_weight`, `k`, `colour`, `category` |
 | `GET` | `/api/v1/search/colour?colour=&k=` | browse by dominant colour |
 | `GET` | `/api/v1/search/category?category=&k=` | browse a category, best matches first |
@@ -281,6 +281,48 @@ A category-filtered search at 1M takes 12-20 ms in the index, against 6 ms unfil
 filter that leaves 1-50% of the images costs the graph search more, as with colours. Building
 each category's filter once at load, instead of per query, saves 3-5 ms of that.
 
+## Hybrid search: labels and vectors
+
+Open Images photos come with labels a person checked ("Dachshund", "Couch", "Vintage car").
+`imgsearch labels join` indexes the labels marked present on each corpus photo in a SQLite
+FTS5 table (`labels.sqlite`, Porter stemming), and a text search with `hybrid=true` ranks the
+photos by BM25 over those labels as well as by vector similarity. It then merges the two top
+100s by reciprocal rank fusion (each photo scores `weight / (60 + rank)` per list), which
+needs no common scale between cosines and BM25 scores. Results carry their labels either way.
+
+At 1M images: all 990,432 photos have at least one label (6.05M in all, 18,675 classes, about
+6 per photo; 202 MB, built in 58 s from Google's 2.7 GB label file, streamed and filtered).
+
+**Measuring it fairly.** Label-name queries scored against the same labels would make BM25
+perfect by construction. The queries are Localized Narratives instead: one person's
+description of one Open Images photo, written independently of the labels. 286,581 corpus
+photos have one; 10,000 were drawn at random, each a known-item query (where does the
+described photo land?). The label weight was chosen on half of them, and every number below
+comes from the other half (5,010 queries; [`eval/hybrid/train1m.json`](eval/hybrid/train1m.json),
+`scripts/hybrid_eval.py`). Other photos that fit a description count as misses, which
+understates every method alike, so the absolute numbers are low; the differences are the point.
+
+| Text search at 1M images (5,010 held-out narratives) | Recall@1 | Recall@10 | MRR@100 |
+|---|---|---|---|
+| Vectors only (SigLIP 2, 8-bit HNSW, efSearch=256) | 0.067 | 0.174 | 0.101 |
+| Labels only (BM25) | 0.016 | 0.045 | 0.026 |
+| **Hybrid, label weight 0.75** | **0.072** | **0.187** | **0.110** |
+
+- Hybrid lifts recall@10 by 1.2 points (7% relative; 95% bootstrap interval +0.8 to +1.7).
+  The gain is the same for narratives that fit SigLIP's 64 tokens (0.181 to 0.194) and for
+  the 8% it cuts short (0.095 to 0.107).
+- The weight matters more than the method. At equal weights hybrid is worse than vectors
+  alone (0.165), and at 1.5 it collapses (0.069): narratives are full of words like "see",
+  "image" and "picture", which match rare labels ("See-through clothing", "Image scanner")
+  that BM25 rewards. Removing that kind of noise is what query understanding (next) is for.
+- Using labels only to reorder the vector top 100 does as well (0.186), so the gain comes
+  from better ordering of photos the vectors already found, not from new ones.
+- A word that labels many photos ("person": 47% of them) makes BM25 slow (0.4 s for one
+  sentence) and says little. The search keeps the rarest words until together they label
+  50,000 photos, which holds label search to 26 ms p50 and 41 ms p99 on this desktop.
+- Example: "a dachshund on a sofa" with vectors alone returns dogs of other breeds; hybrid
+  returns dachshunds, the third on a couch.
+
 ## On AWS Lambda
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
@@ -398,7 +440,7 @@ The fast suite includes a regression test for each defect found in the MSc versi
 
 ```
 src/imgsearch/   library: encoders, index, metadata, colours, categories, stats, captions,
-                 ingest, search service, shards
+                 label search, ingest, search service, shards
 apps/api/        FastAPI app and a minimal temporary UI
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)

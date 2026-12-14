@@ -38,6 +38,7 @@ from imgsearch.search import (
     MAX_PAGE,
     CorpusInconsistentError,
     GalleryPage,
+    LabelsUnavailableError,
     SearchResult,
     SearchService,
     UnknownColourError,
@@ -91,6 +92,8 @@ class ImageInfo(BaseModel):
     licence: str | None
     source_url: str | None
     categories: list[str]
+    # Open Images labels a person marked present (empty without a label index).
+    labels: list[str]
 
 
 class Hit(ImageInfo):
@@ -172,7 +175,9 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-def _info(record: ImageRecord, categories: list[str], thumbs: str) -> dict[str, Any]:
+def _info(
+    record: ImageRecord, categories: list[str], labels: list[str], thumbs: str
+) -> dict[str, Any]:
     return {
         "id": record.id,
         "filename": record.filename,
@@ -185,16 +190,22 @@ def _info(record: ImageRecord, categories: list[str], thumbs: str) -> dict[str, 
         "licence": record.licence,
         "source_url": record.source_url,
         "categories": categories,
+        "labels": labels,
     }
 
 
 def _to_response(
     result: SearchResult, service: SearchService, thumbs: str = "/thumbs"
 ) -> SearchResponse:
-    labels = service.categories_of([h.id for h in result.hits])
+    ids = [h.id for h in result.hits]
+    categories = service.categories_of(ids)
+    labels = service.labels_of(ids)
     return SearchResponse(
         results=[
-            Hit(score=round(h.score, 6), **_info(h.record, labels[h.id], thumbs))
+            Hit(
+                score=round(h.score, 6),
+                **_info(h.record, categories[h.id], labels.get(h.id, []), thumbs),
+            )
             for h in result.hits
         ],
         timings_ms=result.timings_ms,
@@ -202,9 +213,14 @@ def _to_response(
 
 
 def _to_gallery(page: GalleryPage, service: SearchService, thumbs: str) -> GalleryResponse:
-    labels = service.categories_of([r.id for r in page.records])
+    ids = [r.id for r in page.records]
+    categories = service.categories_of(ids)
+    labels = service.labels_of(ids)
     return GalleryResponse(
-        results=[ImageInfo(**_info(r, labels[r.id], thumbs)) for r in page.records],
+        results=[
+            ImageInfo(**_info(r, categories[r.id], labels.get(r.id, []), thumbs))
+            for r in page.records
+        ],
         next_cursor=page.next_cursor,
         total=page.total,
     )
@@ -292,6 +308,10 @@ def create_app(
     async def colour_error(_: Request, exc: UnknownColourError) -> JSONResponse:
         return _error(400, "unknown_colour", str(exc))
 
+    @app.exception_handler(LabelsUnavailableError)
+    async def labels_error(_: Request, exc: LabelsUnavailableError) -> JSONResponse:
+        return _error(400, "no_labels", str(exc))
+
     @app.exception_handler(UnknownCategoryError)
     async def category_error(_: Request, exc: UnknownCategoryError) -> JSONResponse:
         return _error(400, "unknown_category", str(exc))
@@ -334,9 +354,10 @@ def create_app(
         k: K = 12,
         colour: Colour | None = None,
         category: Category | None = None,
+        hybrid: bool = False,
     ) -> SearchResponse:
         svc = service(request)
-        result = svc.search_by_text(q.strip(), k=k, colour=colour, category=category)
+        result = svc.search_by_text(q.strip(), k=k, colour=colour, category=category, hybrid=hybrid)
         return _to_response(result, svc, thumbs)
 
     @app.post("/api/v1/search/image")
@@ -465,7 +486,14 @@ def create_app(
         record = svc.store.get(image_id)
         if record is None:
             raise HTTPException(status_code=404, detail="image not found")
-        return ImageInfo(**_info(record, svc.categories_of([image_id])[image_id], thumbs))
+        return ImageInfo(
+            **_info(
+                record,
+                svc.categories_of([image_id])[image_id],
+                svc.labels_of([image_id]).get(image_id, []),
+                thumbs,
+            )
+        )
 
     @app.get("/thumbs/{image_id}.webp", include_in_schema=False)
     def thumbnail(image_id: int) -> FileResponse:

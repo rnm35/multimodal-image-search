@@ -59,7 +59,7 @@ def main() -> None:
             add_indexes(tar, shard, arc)
 
 
-OPTIONAL = ("categories.npz", "stats.json")  # derived files, packed when built
+OPTIONAL = ("categories.npz", "stats.json", "labels.sqlite")  # packed when built
 
 
 def add_indexes(tar: tarfile.TarFile, corpus: Path, root: str) -> None:

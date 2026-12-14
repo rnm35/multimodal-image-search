@@ -25,6 +25,7 @@ from .colours import COLOUR_NAMES
 from .corpus import CorpusPaths
 from .encoders.base import ImageEncoder, TextEncoder, Vectors, l2_normalise
 from .index import IdArray, IdFilter, Scores, VectorIndex
+from .labels import LabelIndex
 from .metadata import ImageRecord, MetadataStore
 from .shards import ShardedIndex, Transport, read_manifest
 from .stats import load_or_build_stats
@@ -45,6 +46,42 @@ def combine(image: Vectors, text: Vectors, text_weight: float = DEFAULT_TEXT_WEI
     if not 0.0 <= text_weight <= 1.0:
         raise ValueError(f"text_weight must be between 0 and 1, not {text_weight}")
     return l2_normalise((1.0 - text_weight) * image + text_weight * text)
+
+
+# Hybrid text search: the top HYBRID_CANDIDATES of vector search and of label search (BM25)
+# merged by reciprocal rank fusion (Cormack, Clarke and Buettcher, 2009): a photo scores
+# sum(weight / (RRF_K + rank)) over the lists it is in. Ranks, not scores, are fused, so
+# cosines and BM25 scores need no common scale. RRF_K = 60 is the paper's value. The label
+# weight was chosen on half of 10,000 Localized Narratives queries at 1M images
+# (scripts/hybrid_eval.py, eval/hybrid/train1m.json): 0.75 lifts recall@10 on the other
+# half from 0.174 to 0.187; at 1.0, label matches of filler words ("see", "image") push out
+# good vector results (0.165), and at 1.5 they take over (0.069).
+HYBRID_CANDIDATES = 100
+RRF_K = 60
+LABEL_WEIGHT = 0.75
+
+
+def fuse(
+    ranked: Sequence[IdArray], weights: Sequence[float], k: int, rrf_k: int = RRF_K
+) -> tuple[IdArray, Scores]:
+    """Reciprocal rank fusion of ranked id lists (best first); the top `k` ids and their
+    fused scores. Ties keep the order of the first list, then the next."""
+    if len(ranked) != len(weights):
+        raise ValueError("one weight per list")
+    scores: dict[int, float] = {}
+    for ids, weight in zip(ranked, weights, strict=True):
+        for rank, id_ in enumerate(ids.tolist(), start=1):
+            if id_ >= 0:
+                scores[id_] = scores.get(id_, 0.0) + weight / (rrf_k + rank)
+    top = sorted(scores.items(), key=lambda item: -item[1])[:k]  # stable: first seen wins ties
+    return (
+        np.array([i for i, _ in top], dtype=np.int64),
+        np.array([s for _, s in top], dtype=np.float32),
+    )
+
+
+class LabelsUnavailableError(ValueError):
+    """Hybrid search was asked for, but this corpus has no label index."""
 
 
 class CorpusInconsistentError(RuntimeError):
@@ -97,6 +134,7 @@ class _State:
     text_index: VectorIndex | ShardedIndex
     colours: ColourIndex
     categories: CategoryIndex | None
+    labels: LabelIndex | None
     versions: dict[str, str]
 
 
@@ -152,6 +190,7 @@ class SearchService:
             text_index=indexes[self.text_encoder.name],
             colours=ColourIndex.load_or_build(self.paths.colours, self.store),
             categories=CategoryIndex.load_current(self.paths.categories, self.store),
+            labels=self._label_index(),
             versions=versions,
         )
 
@@ -174,8 +213,21 @@ class SearchService:
             text_index=indexes[self.text_encoder.name],
             colours=ColourIndex.load_or_build(self.paths.colours, self.store),
             categories=CategoryIndex.load_current(self.paths.categories, self.store),
+            labels=self._label_index(),
             versions={n: "+".join(i.versions) for n, i in indexes.items()},
         )
+
+    def _label_index(self) -> LabelIndex | None:
+        return LabelIndex(self.paths.labels) if self.paths.labels.is_file() else None
+
+    @property
+    def labels(self) -> LabelIndex | None:
+        return self._state.labels
+
+    def labels_of(self, ids: Sequence[int]) -> dict[int, list[str]]:
+        """Each id's Open Images labels; ids without labels are left out."""
+        labels = self._state.labels
+        return labels.labels_of(ids) if labels is not None else {}
 
     @property
     def sharded(self) -> bool:
@@ -301,15 +353,31 @@ class SearchService:
         return self._hits(scores, ids, timer)
 
     def search_by_text(
-        self, text: str, k: int = 10, colour: str | None = None, category: str | None = None
+        self,
+        text: str,
+        k: int = 10,
+        colour: str | None = None,
+        category: str | None = None,
+        hybrid: bool = False,
     ) -> SearchResult:
+        """Photos matching `text`. `hybrid` also searches the photos' labels (BM25) and fuses
+        the two rankings; scores are then fused scores, not cosines."""
         timer = _Timer()
         state = self._state
+        if hybrid and state.labels is None:
+            raise LabelsUnavailableError("this corpus has no label index")
         allowed = self._allowed(state, colour, category)
         query = self.text_encoder.encode_texts([text])
         timer.lap("encode")
-        scores, ids = self._search(state.text_index, query, min(k, MAX_K), allowed, timer)
-        return self._hits(scores, ids, timer)
+        if not hybrid or state.labels is None:
+            scores, ids = self._search(state.text_index, query, min(k, MAX_K), allowed, timer)
+            return self._hits(scores, ids, timer)
+        _, vector_ids = self._search(state.text_index, query, HYBRID_CANDIDATES, allowed, timer)
+        label_hits = state.labels.search(text, HYBRID_CANDIDATES, allowed)
+        timer.lap("labels")
+        ids, scores = fuse([vector_ids[0], label_hits.ids], [1.0, LABEL_WEIGHT], min(k, MAX_K))
+        timer.lap("fusion")
+        return self._hits(scores[None, :], ids[None, :], timer)
 
     def search_combined(
         self,
