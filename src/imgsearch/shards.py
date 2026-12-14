@@ -316,7 +316,9 @@ def make_transports(
                     config=Config(
                         read_timeout=timeout,
                         connect_timeout=5,
-                        retries={"max_attempts": 1},
+                        # One attempt: a retry after a read timeout would start a second
+                        # cold load. ("max_attempts" counts retries: 1 means 2 tries.)
+                        retries={"total_max_attempts": 1},
                         max_pool_connections=max(10, len(targets) * 4),
                     ),
                 )

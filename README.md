@@ -269,6 +269,14 @@ and peaks at 2.1 GB. The BLIP weights, as published, are a pickled PyTorch check
 export pins its revision and SHA-256 and reads it with `torch.load(weights_only=True)`, which
 refuses anything but tensors.
 
+On Lambda (3 GB, about 1.7 vCPUs), a warm 5-beam caption takes 2.4-2.6 s in the function
+(image 1.1 s, decoding 1.3-1.6 s) and 2.8-3.2 s through the public URL. A cold caption
+function started in 6.2 s and answered the first caption in 9.7 s end to end, once Lambda had
+cached the image. The first starts after a deploy are slower: reading the 900 MB of weights
+from an image Lambda has not cached yet took 38 s and more. So the caption function may run
+for 120 s and the API waits up to 110 s for it, without retrying: a retry would start a
+second cold load.
+
 A category-filtered search at 1M takes 12-20 ms in the index, against 6 ms unfiltered: a
 filter that leaves 1-50% of the images costs the graph search more, as with colours. Building
 each category's filter once at load, instead of per query, saves 3-5 ms of that.

@@ -63,7 +63,9 @@ resource "aws_lambda_function" "caption" {
   image_uri     = "${aws_ecr_repository.caption.repository_url}:${var.caption_image_tag}"
   architectures = ["x86_64"]
   memory_size   = var.caption_memory_mb
-  timeout       = 60
+  # A cold start loads ~900 MB of BLIP weights from the image: about 40 s once Lambda has
+  # cached the image, longer on the first starts after a deploy.
+  timeout = 120
   # Only the API calls it, and the API's own concurrency is capped.
   environment {
     variables = {

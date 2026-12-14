@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     # Where captions come from: "" (none: the endpoint answers 503), "local" (load BLIP in
     # this process, for development), or a caption service (`lambda:<function>` or a URL).
     caption: str = ""
-    caption_timeout_seconds: float = Field(default=60, gt=0)
+    # A cold caption function needs about 40 s to load BLIP before it can answer.
+    caption_timeout_seconds: float = Field(default=110, gt=0)
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:
