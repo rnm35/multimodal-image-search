@@ -322,6 +322,10 @@ understates every method alike, so the absolute numbers are low; the differences
   50,000 photos, which holds label search to 26 ms p50 and 41 ms p99 on this desktop.
 - Example: "a dachshund on a sofa" with vectors alone returns dogs of other breeds; hybrid
   returns dachshunds, the third on a couch.
+- On Lambda (router with two shards), label search took 3-30 ms p50 depending on the query
+  (3.3 ms for the dachshund, 30 ms for a full narrative), and hybrid added 5-32 ms end to end
+  to a text search that takes about 380 ms from the UK. The label index adds 202 MB to the
+  router's image; the first load after deploying it took 61 s, as before (62-69 s).
 
 ## On AWS Lambda
 
