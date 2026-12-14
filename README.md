@@ -226,6 +226,37 @@ above 0.95 at this size ([`eval/aws/lambda-1m.json`](eval/aws/lambda-1m.json)):
 - All 990,432 thumbnails are on S3; 20 loaded at once all succeeded (p50 276 ms, 123 ms once
   cached by CloudFront).
 
+**Split across two shard functions.** To stop each new environment reading the whole index,
+the index can be split by id into shards (`imgsearch index split`, `src/imgsearch/shards.py`).
+The API function becomes a router: it keeps the model, the metadata and the colour index,
+sends each query vector to every shard at once through the Lambda Invoke API, and merges
+their top 10 lists. Each shard function holds half the photos (a 519 MB 8-bit index) and a
+colour filter for its own ids; it has no public URL, and only the router's role may invoke
+it. Every photo is in exactly one shard, so the overall top 10 is always among the shards'
+top 10s and merging loses nothing. Measured the same day against the single function, each
+fresh start forcing new environments for every function involved
+([`eval/aws/lambda-1m-shards2.json`](eval/aws/lambda-1m-shards2.json),
+[`eval/ann/shards-1m.json`](eval/ann/shards-1m.json)):
+
+| At 1M images | One function | Router + 2 shards |
+|---|---|---|
+| Fresh start, median (runs) | 13.6 s (11) | 13.0 s (8) |
+| Fresh start, slowest | 79 s and 86 s | 30 s |
+| First load of a newly pushed image (n=1) | 147 s, one client timeout | 62 s |
+| Search (server, p50, warm) | 3.9-7.1 ms | 24-28 ms |
+| Recall@10 / captions, offline (10,000 COCO queries) | 0.967 / 0.955 | 0.972 / 0.964 |
+| Memory (Lambda's figure, includes cached pages) | 2.0 GB of 3 GB | router 2.0 GB of 3 GB; shards 1.15 GB of 2 GB each |
+
+- The split removes the long stalls, not the typical start: Lambda's 10 s init phase and
+  the router's model load still set the median, but no sharded fresh start went past 30 s,
+  against 2 of 11 over a minute for the whole index.
+- It costs about 20 ms per search. Each shard searches its half in under 3 ms, but a call
+  through the Invoke API takes 17-25 ms to come back. Against about 300 ms end to end from
+  the UK, that is the trade made for steadier start-up.
+- Recall rises slightly, because each half gets a full efSearch=256 search of its own.
+- Encoding time depends on the Lambda host (84-179 ms medians across router environments,
+  and 103-180 ms for the single function), not on the split.
+
 ## Development
 
 ```bash
@@ -248,7 +279,7 @@ The fast suite includes a regression test for each defect found in the MSc versi
 ## Repository layout
 
 ```
-src/imgsearch/   library: encoders, index, metadata, colours, ingest, search service
+src/imgsearch/   library: encoders, index, metadata, colours, ingest, search service, shards
 apps/api/        FastAPI app and a minimal temporary UI
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)

@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-14",
+  "corpus": "Open Images V7 train, first 1,000,000 (990,432 indexed)",
+  "client": "home broadband, UK; a new HTTPS connection per request",
+  "layout": {
+    "router": {
+      "function": "imgsearch-api",
+      "memory_mb": 3008,
+      "holds": "model, metadata, colour index; no vector index",
+      "max_memory_used_mb": 2024
+    },
+    "shards": [
+      {
+        "function": "imgsearch-shard-0",
+        "memory_mb": 2048,
+        "images": 495216,
+        "index_mb": 519,
+        "max_memory_used_mb": 1152
+      },
+      {
+        "function": "imgsearch-shard-1",
+        "memory_mb": 2048,
+        "images": 495216,
+        "index_mb": 519,
+        "max_memory_used_mb": 1156
+      }
+    ],
+    "index": {
+      "kind": "hnsw",
+      "m": 32,
+      "ef_search": 256,
+      "sq8": true
+    },
+    "transport": "Lambda Invoke API (IAM), one call per shard in parallel"
+  },
+  "notes": [
+    "Image: 7a34b7f + corpus layer (shards.json, shards/0, shards/1; no whole index). Unsplit comparison: fa549e8-1m-sq8, same function and settings, measured the same day (lambda-1m.json plus 8 more fresh starts).",
+    "fresh_start_s: first /readyz after configuration changes force new environments. Sharded: router and both shards all forced cold; readyz asks both shards, so it waits for all three. Unsplit: the single function forced cold.",
+    "first_load_s is n=1 and depends on whether Lambda has the image cached: 61.6 s sharded and 146.7 s unsplit for a newly pushed image; 21.8 s sharded and 27.2 s unsplit for a redeploy of a cached one.",
+    "Warm encode time varied by environment (84, 146, 179 ms medians in three router environments), as it did unsplit (103-180 ms); it does not depend on the split.",
+    "Max memory used is Lambda's REPORT figure, which includes cached file pages."
+  ],
+  "sharded": {
+    "first_load_s": {
+      "new_image": 61.6,
+      "cached_image": 21.8
+    },
+    "fresh_start_s": [
+      12.9,
+      11.7,
+      11.1,
+      30.0,
+      21.0,
+      13.1,
+      12.8,
+      13.0
+    ],
+    "fresh_start_median_s": 12.95,
+    "fresh_start_max_s": 30.0,
+    "warm_server_search_ms": {
+      "p50_range": [
+        24,
+        28
+      ],
+      "shard_search_ms_typical": [
+        2.5,
+        4.2
+      ],
+      "shard_call_ms_typical": [
+        17,
+        25
+      ],
+      "filtered_purple_orange_grey_ms": [
+        29.7,
+        33.1,
+        27.4
+      ]
+    },
+    "recall_at_10_offline": 0.972,
+    "recall_at_10_offline_text": 0.964
+  },
+  "unsplit": {
+    "first_load_s": {
+      "new_image": 146.7,
+      "cached_image": 27.2
+    },
+    "fresh_start_s": [
+      11.7,
+      85.8,
+      12.7,
+      79.3,
+      11.9,
+      12.8,
+      18.5,
+      12.2,
+      14.8,
+      13.6,
+      16.2
+    ],
+    "fresh_start_median_s": 13.6,
+    "fresh_start_max_s": 85.8,
+    "warm_server_search_ms": {
+      "p50_range": [
+        3.9,
+        7.1
+      ]
+    },
+    "recall_at_10_offline": 0.967,
+    "recall_at_10_offline_text": 0.955
+  },
+  "live_after_test": "sharded"
+}
