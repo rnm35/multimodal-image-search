@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-14",
+  "corpus": "Open Images V7 train, first 1,000,000 (990,432 indexed)",
+  "lambda": {
+    "region": "eu-north-1",
+    "memory_mb": 3008,
+    "image": "fa549e8 + corpus layer (no thumbnails)"
+  },
+  "client": "home broadband, UK; a new HTTPS connection per request",
+  "notes": [
+    "Same method as lambda-500k.json. Only the 8-bit index was deployed: the full-size HNSW index is 3.3 GB at 1M and does not fit a 3 GB function.",
+    "efSearch is 256 at 1M, since caption recall at 128 fell below 0.95 (eval/ann/train1m.json).",
+    "search_ms and encode_ms are the server's own p50 timings over 30 text queries, from three warm runs (range and median); the first run after loading was slower (search 19.4 ms, encode 180 ms) and is reported separately.",
+    "first_load_s: first request after deploying the new image (n=1; included a 130 s client timeout and retry). fresh_start_s: first request after a configuration change forces new environments (n=3).",
+    "process_memory_gb: peak working set measured locally after loading the model, index and metadata and running queries."
+  ],
+  "indexes": {
+    "hnsw_sq8": {
+      "params": {
+        "m": 32,
+        "ef_search": 256,
+        "sq8": true
+      },
+      "search_ms": 7.04,
+      "search_ms_warm_runs": [
+        7.13,
+        3.93,
+        7.04
+      ],
+      "encode_ms": 103,
+      "filtered_search_ms": {
+        "purple": 16.2,
+        "orange": 9.2,
+        "grey": 9.1
+      },
+      "first_run_after_load": {
+        "search_ms": 19.43,
+        "encode_ms": 180
+      },
+      "client_text_search_p50_ms": 280,
+      "first_load_s": 146.7,
+      "fresh_start_s": [
+        11.7,
+        85.8,
+        12.7
+      ],
+      "index_mb": 1038,
+      "process_memory_gb": 1.98,
+      "recall_at_10_offline": 0.966,
+      "caption_recall_at_10_offline": 0.955
+    }
+  },
+  "model_and_runtime_gb": 0.86,
+  "metadata_mb": 391,
+  "thumbnails": {
+    "s3_objects": 990432,
+    "parallel_20_status": {
+      "200": 20
+    },
+    "parallel_20_p50_ms_first": 276,
+    "parallel_20_p50_ms_again": 123,
+    "includes_new_ids": true,
+    "example": "thumbs/535613.webp"
+  },
+  "live_after_test": "hnsw_sq8"
+}

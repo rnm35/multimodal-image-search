@@ -208,6 +208,24 @@ index was deployed in turn. At 200,000 images ([`eval/aws/lambda-200k.json`](eva
 - All 495,361 thumbnails are on S3; 20 loaded at once from CloudFront all succeeded (p50 about
   240-270 ms from the UK), including newly added photos.
 
+**At 1,000,000 images** (990,432 indexed), only the 8-bit index can be deployed: full-size
+HNSW is 3.3 GB on its own. It runs with efSearch=256, the setting that keeps caption recall
+above 0.95 at this size ([`eval/aws/lambda-1m.json`](eval/aws/lambda-1m.json)):
+
+| Index | Search (server, p50) | Filtered search, purple / orange / grey | Fresh start | First load of a new image | Process memory | Recall@10 / captions (offline) |
+|---|---|---|---|---|---|---|
+| HNSW, 8-bit vectors, efSearch=256 | 3.9-7.1 ms | 16 / 9 / 9 ms | 11.7-85.8 s | 147 s | 1.98 GB | 0.966 / 0.955 |
+
+- Twice the images and twice the efSearch still search in single-digit milliseconds; text
+  encoding (103 ms) dominates the server time, and a text search from the UK takes about
+  280 ms end to end. The first queries after loading were slower (search 19 ms, encoding
+  180 ms), and warm search time varied from 3.9 to 7.1 ms between environments.
+- Memory is 1.98 GB of 3 GB, as the straight-line estimate predicted. Start-up remains the
+  weak point: the first request after deploying waited 147 s (one client timeout), and one
+  of three fresh starts took 86 s, because each new environment reads the whole index.
+- All 990,432 thumbnails are on S3; 20 loaded at once all succeeded (p50 276 ms, 123 ms once
+  cached by CloudFront).
+
 ## Development
 
 ```bash
