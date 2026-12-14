@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,6 +28,14 @@ class Settings(BaseSettings):
     # Where clients fetch thumbnails: this service's /thumbs route by default, or a CDN
     # (CloudFront in front of S3) when the API host should not serve files.
     thumbnail_base_url: str = "/thumbs"
+    # "shard": serve one part of a split index to a router (see imgsearch.shards) instead
+    # of the public API.
+    role: Literal["api", "shard"] = "api"
+    # Search an index split across these shards (`lambda:<function>` or an http(s) URL),
+    # in the order of shards.json, instead of loading it here.
+    shards: list[str] = Field(default_factory=list[str])
+    # A cold shard may need most of a minute to load its index before it can answer.
+    shard_timeout_seconds: float = Field(default=110, gt=0)
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

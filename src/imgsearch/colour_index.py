@@ -38,7 +38,20 @@ class ColourIndex:
         return cls(*_summarise(store.iter_colours(), size), fingerprint)
 
     def allowed(self, colour: str) -> IdFilter:
-        return IdFilter(self.bitmaps[COLOUR_NAMES.index(colour)])
+        return IdFilter(self.bitmaps[COLOUR_NAMES.index(colour)], name=colour)
+
+    def restricted_to(self, ids: npt.NDArray[np.int64]) -> ColourIndex:
+        """The bitmaps for `ids` only, for a shard that holds just those images. A shard
+        needs its own count of allowed images to plan a filtered search; it never browses,
+        so `top` is left empty."""
+        keep = np.zeros(self.bitmaps.shape[1] * 8, dtype=np.bool_)
+        keep[ids[ids < len(keep)]] = True
+        mask = np.packbits(keep, bitorder="little")
+        return ColourIndex(
+            self.bitmaps & mask[None, :],
+            np.full_like(self.top, -1),
+            np.zeros_like(self.fingerprint),
+        )
 
     def best(self, colour: str, k: int) -> list[int]:
         """Ids of the images where `colour` is most dominant, at most TOP_IMAGES of them."""
@@ -51,10 +64,15 @@ class ColourIndex:
         tmp.replace(path)
 
     @classmethod
+    def load(cls, path: Path) -> ColourIndex:
+        """Load without checking it against a metadata store (a shard has none)."""
+        with np.load(path, allow_pickle=False) as f:
+            return cls(f["bitmaps"], f["top"], f["fingerprint"])
+
+    @classmethod
     def load_or_build(cls, path: Path, store: MetadataStore) -> ColourIndex:
         if path.is_file():
-            with np.load(path, allow_pickle=False) as f:
-                loaded = cls(f["bitmaps"], f["top"], f["fingerprint"])
+            loaded = cls.load(path)
             if np.array_equal(loaded.fingerprint, _fingerprint(store)):
                 return loaded
         log.warning("%s is missing or out of date; rebuilding it in memory", path)

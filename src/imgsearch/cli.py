@@ -112,6 +112,31 @@ def _index_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _index_split(args: argparse.Namespace) -> int:
+    """Split each encoder's index into shards (see imgsearch.shards)."""
+    import time
+
+    from .shards import split_corpus
+
+    paths = CorpusPaths(args.data_dir)
+    source: str | None = args.source
+    sources = dict.fromkeys(paths.encoders(), source) if source else None
+    for name in paths.encoders():
+        store = paths.index_store(name)
+        info_file = store.version_dir(source or str(store.current())) / "index.json"
+        sq8 = json.loads(info_file.read_text("utf-8")).get("params", {}).get("sq8", False)
+        if sq8 and not (args.kind == "hnsw" and args.sq8):
+            print(f"{name}: refusing to split 8-bit vectors at full precision", file=sys.stderr)
+            return 1
+    start = time.perf_counter()
+    manifest = split_corpus(paths, args.shards, _spec(args) if args.kind else None, sources)
+    for n, shard in enumerate(manifest["shards"]):
+        for name, held in shard["indexes"].items():
+            print(f"shard {n}: ids {shard['ids']}, {name} {held['version']} ({held['count']})")
+    print(f"split in {time.perf_counter() - start:.1f} s")
+    return 0
+
+
 def _index_activate(args: argparse.Namespace) -> int:
     paths = CorpusPaths(args.data_dir)
     for name in paths.encoders():
@@ -274,6 +299,12 @@ def main(argv: list[str] | None = None) -> int:
     _add_spec_arguments(rebuild, kind_default=None)
     rebuild.add_argument("--no-activate", action="store_true")
     rebuild.set_defaults(func=_index_build)
+    shard = idx.add_parser("split", help="split the index into shards for a router")
+    shard.add_argument("--data-dir", type=Path, default=Settings().data_dir)
+    shard.add_argument("--shards", type=int, required=True)
+    shard.add_argument("--source", help="version to split (default: the active one)")
+    _add_spec_arguments(shard, kind_default=None)
+    shard.set_defaults(func=_index_split)
     activate = idx.add_parser("activate", help="switch to a version")
     activate.add_argument("version")
     activate.add_argument("--data-dir", type=Path, default=Settings().data_dir)

@@ -36,6 +36,21 @@ variable "reserved_concurrency" {
   default = 2
 }
 
+variable "shards" {
+  description = "Split the index across this many shard functions (0: the API holds it). The image must hold shards.json and shards/ (imgsearch index split)."
+  type        = number
+  default     = 0
+}
+
+variable "shard_memory_mb" {
+  type    = number
+  default = 2048
+}
+
+locals {
+  shard_names = [for n in range(var.shards) : "${var.project}-shard-${n}"]
+}
+
 provider "aws" {
   region = var.region
   default_tags { tags = { project = var.project, managed_by = "terraform", stack = "spike" } }
@@ -95,11 +110,15 @@ resource "aws_lambda_function" "api" {
   memory_size   = var.memory_mb
   timeout       = 120
   environment {
-    variables = {
-      AWS_LWA_ASYNC_INIT = "true"
-      # Thumbnails come from CloudFront (corpus.tf), not from the function.
-      IMGSEARCH_THUMBNAIL_BASE_URL = "https://${aws_cloudfront_distribution.thumbs.domain_name}/thumbs"
-    }
+    variables = merge(
+      {
+        AWS_LWA_ASYNC_INIT = "true"
+        # Thumbnails come from CloudFront (corpus.tf), not from the function.
+        IMGSEARCH_THUMBNAIL_BASE_URL = "https://${aws_cloudfront_distribution.thumbs.domain_name}/thumbs"
+      },
+      # The API becomes a router: it encodes queries and sends them to every shard.
+      var.shards > 0 ? { IMGSEARCH_SHARDS = jsonencode([for name in local.shard_names : "lambda:${name}"]) } : {},
+    )
   }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any
   # (their whole account limit then acts as the cap): pass -1 there.
@@ -134,6 +153,65 @@ resource "aws_lambda_permission" "invoke_via_url" {
   function_name            = aws_lambda_function.api[0].function_name
   principal                = "*"
   invoked_via_function_url = true
+}
+
+# Shards: each holds one part of the index and answers only the API, which invokes them
+# directly (no function URL), with their own role that can do nothing but write logs.
+resource "aws_iam_role" "shard" {
+  count              = var.shards > 0 ? 1 : 0
+  name               = "${var.project}-shard-exec"
+  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "shard_logs" {
+  count      = var.shards > 0 ? 1 : 0
+  role       = aws_iam_role.shard[0].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "shard" {
+  count             = var.shards
+  name              = "/aws/lambda/${local.shard_names[count.index]}"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "shard" {
+  count         = var.image_tag == "" ? 0 : var.shards
+  function_name = local.shard_names[count.index]
+  role          = aws_iam_role.shard[0].arn
+  package_type  = "Image"
+  image_uri     = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
+  architectures = ["x86_64"]
+  memory_size   = var.shard_memory_mb
+  timeout       = 120
+  environment {
+    variables = {
+      AWS_LWA_ASYNC_INIT        = "true"
+      AWS_LWA_PASS_THROUGH_PATH = "/events"
+      IMGSEARCH_ROLE            = "shard"
+      IMGSEARCH_DATA_DIR        = "/app/data/shards/${count.index}"
+    }
+  }
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.shard[count.index].name
+  }
+  depends_on = [aws_iam_role_policy_attachment.shard_logs]
+}
+
+data "aws_iam_policy_document" "invoke_shards" {
+  count = var.image_tag != "" && var.shards > 0 ? 1 : 0
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = aws_lambda_function.shard[*].arn
+  }
+}
+
+resource "aws_iam_role_policy" "invoke_shards" {
+  count  = var.image_tag != "" && var.shards > 0 ? 1 : 0
+  name   = "invoke-shards"
+  role   = aws_iam_role.exec.id
+  policy = data.aws_iam_policy_document.invoke_shards[0].json
 }
 
 output "ecr_repository_url" {

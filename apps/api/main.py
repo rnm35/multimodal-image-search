@@ -8,13 +8,14 @@ import asyncio
 import contextlib
 import logging
 import re
+import threading
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -34,6 +35,7 @@ from imgsearch.search import (
     SearchService,
     UnknownColourError,
 )
+from imgsearch.shards import ShardError, ShardService, make_transports
 
 log = logging.getLogger("imgsearch.api")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -97,6 +99,7 @@ class Ready(BaseModel):
     image_encoder: str
     text_encoder: str
     index_versions: dict[str, str]
+    shards: list[dict[str, Any]] | None = None
 
 
 def default_service_factory(settings: Settings) -> SearchService:
@@ -106,7 +109,16 @@ def default_service_factory(settings: Settings) -> SearchService:
         image_encoder,
         text_encoder,
         live=settings.index_poll_seconds > 0,
+        shards=make_transports(settings.shards, settings.shard_timeout_seconds) or None,
     )
+
+
+def _wake_shards(service: SearchService) -> None:
+    """Start cold shards loading while this service loads its model, not after."""
+    try:
+        service.check_shards()
+    except Exception:
+        log.exception("shards are not ready yet")
 
 
 async def _watch_indexes(service: SearchService, seconds: float) -> None:
@@ -151,6 +163,8 @@ def create_app(
     settings: Settings | None = None, service_factory: ServiceFactory = default_service_factory
 ) -> FastAPI:
     settings = settings or Settings()
+    if settings.role == "shard":
+        return create_shard_app(settings)
     limits = ImageLimits(max_bytes=settings.max_upload_bytes, max_pixels=settings.max_image_pixels)
     paths = CorpusPaths(settings.data_dir)
     thumbs = settings.thumbnail_base_url.rstrip("/")
@@ -159,6 +173,8 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.service = service_factory(settings)
         log.info("loaded %d images", len(app.state.service))
+        if app.state.service.sharded:
+            threading.Thread(target=_wake_shards, args=(app.state.service,), daemon=True).start()
         watcher = None
         if settings.index_poll_seconds > 0:
             watcher = asyncio.create_task(
@@ -223,6 +239,11 @@ def create_app(
     async def colour_error(_: Request, exc: UnknownColourError) -> JSONResponse:
         return _error(400, "unknown_colour", str(exc))
 
+    @app.exception_handler(ShardError)
+    async def shard_error(request: Request, exc: ShardError) -> JSONResponse:
+        log.error("shard error (request %s): %s", getattr(request.state, "request_id", "?"), exc)
+        return _error(503, "shard_unavailable", "part of the index is unavailable; try again")
+
     @app.exception_handler(Exception)
     async def unexpected(request: Request, exc: Exception) -> JSONResponse:
         # Full details go to the log, never to the client.
@@ -236,7 +257,7 @@ def create_app(
     def healthz() -> Health:
         return Health(status="ok")
 
-    @app.get("/readyz")
+    @app.get("/readyz", response_model_exclude_none=True)
     def readyz(request: Request) -> Ready:
         svc = service(request)
         return Ready(
@@ -245,6 +266,8 @@ def create_app(
             image_encoder=svc.image_encoder.name,
             text_encoder=svc.text_encoder.name,
             index_versions=svc.versions,
+            # Asks every shard, so a router is ready only when its shards are.
+            shards=svc.check_shards() if svc.sharded else None,
         )
 
     @app.get("/api/v1/search/text")
@@ -323,4 +346,39 @@ def create_app(
         return FileResponse(STATIC_DIR / "index.html")
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    return app
+
+
+def create_shard_app(settings: Settings) -> FastAPI:
+    """One part of a split index, for a router (see imgsearch.shards). Not public: on
+    Lambda it has no function URL and only the router may invoke it."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        app.state.shard = ShardService(settings.data_dir, MAX_K)
+        log.info("shard ready: %s", app.state.shard.info())
+        yield
+
+    app = FastAPI(
+        title="Multimodal Image Search shard",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @app.get("/healthz")
+    def healthz() -> Health:
+        return Health(status="ok")
+
+    @app.get("/readyz")
+    def readyz(request: Request) -> dict[str, Any]:
+        return request.app.state.shard.info()  # type: ignore[no-any-return]
+
+    def handle(request: Request, body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        return request.app.state.shard.handle(body)  # type: ignore[no-any-return]
+
+    # /events is where the Lambda Web Adapter delivers a direct (non-HTTP) invocation.
+    app.post("/internal/v1/shard")(handle)
+    app.post("/events")(handle)
     return app

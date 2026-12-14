@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from PIL import Image
@@ -20,8 +22,9 @@ from .colour_index import TOP_IMAGES, ColourIndex
 from .colours import COLOUR_NAMES
 from .corpus import CorpusPaths
 from .encoders.base import ImageEncoder, TextEncoder, Vectors, l2_normalise
-from .index import IdFilter, VectorIndex
+from .index import IdArray, IdFilter, Scores, VectorIndex
 from .metadata import ImageRecord, MetadataStore
+from .shards import ShardedIndex, Transport, read_manifest
 
 log = logging.getLogger(__name__)
 
@@ -77,8 +80,8 @@ class _Timer:
 class _State:
     """Everything a query reads, swapped as one unit."""
 
-    image_index: VectorIndex
-    text_index: VectorIndex
+    image_index: VectorIndex | ShardedIndex
+    text_index: VectorIndex | ShardedIndex
     colours: ColourIndex
     versions: dict[str, str]
 
@@ -91,14 +94,26 @@ class SearchService:
         text_encoder: TextEncoder,
         *,
         live: bool = False,
+        shards: Sequence[Transport] | None = None,
     ) -> None:
         """`live`: other processes may publish index versions and change the metadata
-        while this service runs (see `reload`)."""
+        while this service runs (see `reload`). `shards`: search the index split across
+        these shard services (see `imgsearch.shards`) instead of holding it here."""
         self.paths = paths
         self.store = MetadataStore(paths.metadata, read_only=True, live=live)
         self.image_encoder = image_encoder
         self.text_encoder = text_encoder
-        self._state = self._load(self._current_versions())
+        self._shards = list(shards) if shards else None
+        self._pool = (
+            ThreadPoolExecutor(max_workers=4 * len(self._shards), thread_name_prefix="shard")
+            if self._shards
+            else None
+        )
+        self._state = (
+            self._load_sharded(self._shards, self._pool)
+            if self._shards and self._pool
+            else self._load(self._current_versions())
+        )
 
     def _names(self) -> list[str]:
         # One model serving both roles has one index: load it once.
@@ -123,6 +138,40 @@ class SearchService:
             versions=versions,
         )
 
+    def _load_sharded(self, shards: Sequence[Transport], pool: ThreadPoolExecutor) -> _State:
+        manifest = read_manifest(self.paths.root)
+        dims = {self.image_encoder.name: self.image_encoder.dim}
+        dims.setdefault(self.text_encoder.name, self.text_encoder.dim)
+        indexes = {n: ShardedIndex(n, dims[n], shards, manifest, pool) for n in self._names()}
+        # Only counts can be checked here: the ids live in the shards. `check_shards` asks
+        # them what they hold.
+        count = self.store.extent()[0]
+        for index in indexes.values():
+            if len(index) != count:
+                raise CorpusInconsistentError(
+                    f"shards hold {len(index)} {index.encoder!r} vectors but the metadata store "
+                    f"has {count} images"
+                )
+        return _State(
+            image_index=indexes[self.image_encoder.name],
+            text_index=indexes[self.text_encoder.name],
+            colours=ColourIndex.load_or_build(self.paths.colours, self.store),
+            versions={n: "+".join(i.versions) for n, i in indexes.items()},
+        )
+
+    @property
+    def sharded(self) -> bool:
+        return self._shards is not None
+
+    def check_shards(self) -> list[dict[str, Any]]:
+        """Ask every shard what it holds (waking cold ones); raises ShardError on a
+        mismatch with the manifest. Empty when the index is held here."""
+        replies: list[dict[str, Any]] = []
+        for index in dict.fromkeys([self._state.image_index, self._state.text_index]):
+            if isinstance(index, ShardedIndex):
+                replies = index.check()
+        return replies
+
     def _check_consistency(self, indexes: Iterable[VectorIndex]) -> None:
         ids = np.array(self.store.all_ids(), dtype=np.int64)
         for index in indexes:
@@ -136,6 +185,8 @@ class SearchService:
         """Switch to the current index versions if they changed. Returns True if it
         switched. If the new versions do not match the metadata (an update is half
         done), keeps serving the old ones and raises CorpusInconsistentError."""
+        if self._shards:
+            return False  # shards change only with a new manifest and a restart
         versions = self._current_versions()
         if versions == self._state.versions:
             return False
@@ -148,11 +199,11 @@ class SearchService:
         return dict(self._state.versions)
 
     @property
-    def image_index(self) -> VectorIndex:
+    def image_index(self) -> VectorIndex | ShardedIndex:
         return self._state.image_index
 
     @property
-    def text_index(self) -> VectorIndex:
+    def text_index(self) -> VectorIndex | ShardedIndex:
         return self._state.text_index
 
     def __len__(self) -> int:
@@ -165,6 +216,24 @@ class SearchService:
         if colour not in COLOUR_NAMES:
             raise UnknownColourError(f"unknown colour {colour!r}")
         return state.colours.allowed(colour)
+
+    @staticmethod
+    def _search(
+        index: VectorIndex | ShardedIndex,
+        query: np.ndarray,
+        k: int,
+        colour: str | None,
+        allowed: IdFilter | None,
+        timer: _Timer,
+    ) -> tuple[Scores, IdArray]:
+        if isinstance(index, ShardedIndex):
+            scores, ids, timings = index.search_shards(query, k, colour)
+            timer.lap("search")
+            timer.timings.update(timings)
+        else:
+            scores, ids = index.search(query, k, allowed=allowed)
+            timer.lap("search")
+        return scores, ids
 
     def _hits(self, scores: np.ndarray, ids: np.ndarray, timer: _Timer) -> SearchResult:
         id_list = [int(i) for i in ids[0] if i >= 0]
@@ -185,8 +254,7 @@ class SearchService:
         allowed = self._allowed(state, colour)
         query = self.image_encoder.encode_images([image])
         timer.lap("encode")
-        scores, ids = state.image_index.search(query, min(k, MAX_K), allowed=allowed)
-        timer.lap("search")
+        scores, ids = self._search(state.image_index, query, min(k, MAX_K), colour, allowed, timer)
         return self._hits(scores, ids, timer)
 
     def search_by_text(self, text: str, k: int = 10, colour: str | None = None) -> SearchResult:
@@ -195,8 +263,7 @@ class SearchService:
         allowed = self._allowed(state, colour)
         query = self.text_encoder.encode_texts([text])
         timer.lap("encode")
-        scores, ids = state.text_index.search(query, min(k, MAX_K), allowed=allowed)
-        timer.lap("search")
+        scores, ids = self._search(state.text_index, query, min(k, MAX_K), colour, allowed, timer)
         return self._hits(scores, ids, timer)
 
     def search_combined(
@@ -218,8 +285,7 @@ class SearchService:
             text_weight,
         )
         timer.lap("encode")
-        scores, ids = state.text_index.search(query, min(k, MAX_K), allowed=allowed)
-        timer.lap("search")
+        scores, ids = self._search(state.text_index, query, min(k, MAX_K), colour, allowed, timer)
         return self._hits(scores, ids, timer)
 
     def browse_colour(self, colour: str, k: int = 10) -> SearchResult:

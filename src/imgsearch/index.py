@@ -66,6 +66,9 @@ class IdFilter:
     same however many are allowed."""
 
     bitmap: npt.NDArray[np.uint8]
+    # What the filter means ("red"), so a sharded index can ask each shard to apply its
+    # own copy instead of sending ids. None for an ad hoc set of ids.
+    name: str | None = None
 
     @classmethod
     def from_ids(cls, ids: IdArray) -> IdFilter:

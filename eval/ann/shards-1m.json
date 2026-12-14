@@ -1,0 +1,60 @@
+{
+  "corpus": "data\\train1m",
+  "encoder": "siglip2-vit-b-16-vocab8",
+  "images": 990432,
+  "queries": {
+    "image": 5000,
+    "text": 5000
+  },
+  "k": 10,
+  "threads": 2,
+  "faiss": "1.16.0",
+  "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+  "single": {
+    "version": "20261214T090214617406Z-hnsw-990432",
+    "params": {
+      "m": 32,
+      "ef_construction": 200,
+      "ef_search": 256,
+      "sq8": true
+    },
+    "recall_at_10": 0.96678,
+    "recall_at_10_image": 0.9789,
+    "recall_at_10_text": 0.9546600000000001,
+    "p50_ms": 5.096049997519003,
+    "p99_ms": 8.187600004021078
+  },
+  "sharded": {
+    "shards": [
+      {
+        "version": "20261214T150901269475Z-hnsw-495216",
+        "images": 495216,
+        "ids": [
+          1,
+          495216
+        ],
+        "p50_ms": 4.204349999781698
+      },
+      {
+        "version": "20261214T151458163652Z-hnsw-495216",
+        "images": 495216,
+        "ids": [
+          495217,
+          990432
+        ],
+        "p50_ms": 4.1968999976234045
+      }
+    ],
+    "params": {
+      "m": 32,
+      "ef_construction": 200,
+      "ef_search": 256,
+      "sq8": true
+    },
+    "recall_at_10": 0.97211,
+    "recall_at_10_image": 0.98036,
+    "recall_at_10_text": 0.96386,
+    "slowest_shard_p50_ms": 4.31754999954137,
+    "slowest_shard_p99_ms": 7.146436999319122
+  }
+}
