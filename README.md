@@ -32,6 +32,7 @@ ONNX Runtime, without PyTorch. Ingest can be resumed: re-running it skips images
 |---|---|---|
 | `POST` | `/api/v1/search/image` | multipart `image` (JPEG/PNG/WebP), optional `k`, `colour`, `category` |
 | `GET` | `/api/v1/search/text?q=&k=&colour=&category=&hybrid=&understand=` | text-to-image search; `hybrid=true` also matches the photos' Open Images labels (BM25); `understand=true` rewrites the query with an LLM first (when configured) |
+| `POST` | `/api/v1/agent` | one turn of a conversational search: JSON `messages` (the conversation so far, with the photo ids shown after each reply) in, a short reply and the photos to show out (when configured) |
 | `POST` | `/api/v1/search/combined` | photo plus text ("like this, but on a beach"): `image`, `q`, optional `text_weight`, `k`, `colour`, `category` |
 | `GET` | `/api/v1/search/colour?colour=&k=` | browse by dominant colour |
 | `GET` | `/api/v1/search/category?category=&k=` | browse a category, best matches first |
@@ -507,6 +508,68 @@ the vector order (reciprocal rank fusion, equal weights). Haiku graded the 2,051
   PyTorch, about 0.36 s per pair. That rules it out for live search on Lambda as it stands;
   it would need a GPU, an ONNX export with the photo side cached per image, or a shorter list.
   It is an offline measurement of what a cross-encoder adds, and search does not use it.
+
+## Conversational search agent
+
+`imgsearch.agent` lets someone refine results over several turns: "dogs", then "only ones on
+a beach", then "more like the second one, but at sunset". Claude works through three
+read-only tools with strict schemas: `search_photos` (text, with optional colour, category
+and exclusions), `search_similar` (photos like one already shown, from its stored vector,
+optionally changed by text) and `get_photo` (one photo's labels, categories and colours).
+What the person sees after each reply is the agent's last search. The model never sees
+pixels, only each result's id and labels.
+
+- **Stateless.** Each request carries the whole conversation, with the photo ids shown after
+  each reply. The ids go at the start of the person's next message ("Photos you showed: 1=id
+  812, ..."), which is how "the second one" is resolved. In the pilot, putting them after
+  the agent's reply made Haiku copy the list into its own answers.
+- **Limits.** At most 6 tool calls per message, 10 messages per conversation, 500
+  characters per message. Tool errors are returned to the model as tool results.
+  Exclusions are used only when the person has ruled something out ("not", "no",
+  "without"), the same guardrail as query understanding; in the pilot, Haiku excluded "a
+  cat" from dogs on a beach unasked.
+- **Failures.** If the model cannot be reached, ends without searching, or the daily spend
+  cap (shared with query understanding) is reached, the turn falls back to a plain search
+  of the last message. Each turn logs one JSON record (calls, tools, tokens, cost, no text).
+- **A loop of its own**, not the SDK's tool runner. The runner is in beta, and the loop
+  must check the spend cap before every model call and run offline against a fake client in
+  tests. Anthropic's Managed Agents were not used either: one turn is a few model calls
+  inside one web request, and there is no code to run or sandbox to keep.
+
+**Evaluation** ([`eval/agent/tasks.jsonl`](eval/agent/tasks.jsonl),
+`scripts/agent_eval.py`): 30 scripted conversations of 2 or 3 messages, in six kinds (refine,
+reference to a shown photo, negation, pivot to another subject, conversational, colour
+filter). Each has a criterion the final photos must meet ("a dog on a beach"). Every method's
+final top 10 was graded 0/1/2 against it by the same Haiku judge and rubric as the query set
+($0.03). Success means P@10 of at least 0.6. The baselines are plain vector search of the
+last message, and of all the messages joined into one query.
+
+| 30 tasks | P@10 | success | refine | reference | negation | pivot | conversational | filter | cost per task | p50 / p95 per message |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Last message only | 0.24 | 17% | 0.30 | 0.07 | 0.00 | 0.28 | 0.33 | 0.48 | - | - |
+| All messages joined | 0.65 | 67% | 0.75 | 0.93 | 0.23 | 0.13 | 0.78 | 0.85 | - | - |
+| **Agent, Haiku 5.5** | 0.83 | 87% | 0.76 | 0.92 | 0.60 | 0.95 | 0.78 | 1.00 | $0.0005 | 3.1 / 6.0 s |
+| Agent, Sonnet 5.5 | 0.85 | 90% | 0.81 | 0.90 | 0.93 | 0.90 | 0.75 | 0.80 | $0.010 | 3.8 / 5.5 s |
+
+- The agent beats the stronger baseline: Haiku +0.18 P@10 over joined messages (95%
+  interval +0.05 to +0.32; better on 14 tasks, worse on 6), and +0.59 over the last message.
+- The gain is in **pivots** ("same kind of scene but with a cat instead": 0.13 to 0.95),
+  where joining keeps the old subject, and in **negation** (0.23 to 0.60 / 0.93). On refine,
+  reference and conversational tasks, joining the messages does about as well. The criterion
+  cannot check "like the second one", only what the photos show, so reference tasks measure
+  less than their name suggests.
+- **Sonnet is not measurably better** (+0.02 over Haiku, interval -0.07 to +0.10, 8 tasks
+  better and 8 worse) at 21 times the cost, so Haiku is the default. Sonnet's lead is
+  negation: Haiku once wrote "not roses" into the query itself, which the encoder reads as
+  roses. Haiku leads on colour: for "buildings, mostly blue", Sonnet searched "buildings" with
+  the blue filter, which finds blue skies.
+- Small wording changes swing results. For "cats, not black ones" both models made nearly the
+  same call ("cats" against "cat", both excluding "a black cat"): P@10 0.3 against 0.8.
+- Haiku asked a question instead of searching once ("i'm making a poster for a running
+  club"), so that turn fell back to a plain search with its question as the reply. Neither
+  model used `get_photo`; there were no tool errors.
+- Not deployed: `IMGSEARCH_AGENT_MODEL` is unset on the live API, which answers 400
+  `no_agent`. A chat panel is Phase 7.
 
 ## On AWS Lambda
 

@@ -1,0 +1,322 @@
+{
+ "top": 10,
+ "success_p10": 0.6,
+ "methods": {
+  "haiku": {
+   "tasks": 30,
+   "unjudged": 0,
+   "p10": 0.83,
+   "success": 0.867,
+   "by_type": {
+    "conversational": {
+     "tasks": 4,
+     "p10": 0.775,
+     "success": 0.75
+    },
+    "filter": {
+     "tasks": 4,
+     "p10": 1.0,
+     "success": 1
+    },
+    "negation": {
+     "tasks": 4,
+     "p10": 0.6,
+     "success": 0.5
+    },
+    "pivot": {
+     "tasks": 4,
+     "p10": 0.95,
+     "success": 1
+    },
+    "reference": {
+     "tasks": 6,
+     "p10": 0.917,
+     "success": 1
+    },
+    "refine": {
+     "tasks": 8,
+     "p10": 0.762,
+     "success": 0.875
+    }
+   },
+   "per_task": {
+    "a01": 1.0,
+    "a10": 0.7,
+    "a15": 0.3,
+    "a02": 1.0,
+    "a03": 1.0,
+    "a04": 0.8,
+    "a05": 0.3,
+    "a06": 0.8,
+    "a07": 0.6,
+    "a08": 0.6,
+    "a09": 1.0,
+    "a11": 1.0,
+    "a12": 0.8,
+    "a13": 1.0,
+    "a14": 1.0,
+    "a16": 0.7,
+    "a17": 1.0,
+    "a18": 0.4,
+    "a19": 0.9,
+    "a20": 0.9,
+    "a21": 1.0,
+    "a22": 1.0,
+    "a23": 1.0,
+    "a24": 1.0,
+    "a25": 0.5,
+    "a26": 0.6,
+    "a27": 1.0,
+    "a28": 1.0,
+    "a29": 1.0,
+    "a30": 1.0
+   },
+   "agent": {
+    "messages": 66,
+    "tool_calls_per_message": 0.98,
+    "model_calls_per_message": 1.98,
+    "tool_errors": 0,
+    "fallbacks": 1,
+    "errors": [
+     "ended without searching"
+    ],
+    "tools_used": {
+     "search_photos": 59,
+     "search_similar": 6,
+     "get_photo": 0
+    },
+    "latency_ms_p50": 3145,
+    "latency_ms_p95": 5961,
+    "cost_usd_total": 0.0145,
+    "cost_usd_per_task": 0.00048
+   }
+  },
+  "joined": {
+   "tasks": 30,
+   "unjudged": 0,
+   "p10": 0.65,
+   "success": 0.667,
+   "by_type": {
+    "conversational": {
+     "tasks": 4,
+     "p10": 0.775,
+     "success": 0.75
+    },
+    "filter": {
+     "tasks": 4,
+     "p10": 0.85,
+     "success": 0.75
+    },
+    "negation": {
+     "tasks": 4,
+     "p10": 0.225,
+     "success": 0.25
+    },
+    "pivot": {
+     "tasks": 4,
+     "p10": 0.125,
+     "success": 0
+    },
+    "reference": {
+     "tasks": 6,
+     "p10": 0.933,
+     "success": 1
+    },
+    "refine": {
+     "tasks": 8,
+     "p10": 0.75,
+     "success": 0.875
+    }
+   },
+   "per_task": {
+    "a01": 0.9,
+    "a02": 1.0,
+    "a03": 1.0,
+    "a04": 0.7,
+    "a05": 0.2,
+    "a06": 0.8,
+    "a07": 0.8,
+    "a08": 0.6,
+    "a09": 1.0,
+    "a10": 1.0,
+    "a11": 0.7,
+    "a12": 0.9,
+    "a13": 1.0,
+    "a14": 1.0,
+    "a15": 0.1,
+    "a16": 0.1,
+    "a17": 0.0,
+    "a18": 0.7,
+    "a19": 0.1,
+    "a20": 0.1,
+    "a21": 0.2,
+    "a22": 0.1,
+    "a23": 0.9,
+    "a24": 0.5,
+    "a25": 1.0,
+    "a26": 0.7,
+    "a27": 1.0,
+    "a28": 0.4,
+    "a29": 1.0,
+    "a30": 1.0
+   }
+  },
+  "last": {
+   "tasks": 30,
+   "unjudged": 0,
+   "p10": 0.237,
+   "success": 0.167,
+   "by_type": {
+    "conversational": {
+     "tasks": 4,
+     "p10": 0.325,
+     "success": 0.25
+    },
+    "filter": {
+     "tasks": 4,
+     "p10": 0.475,
+     "success": 0.5
+    },
+    "negation": {
+     "tasks": 4,
+     "p10": 0.0,
+     "success": 0
+    },
+    "pivot": {
+     "tasks": 4,
+     "p10": 0.275,
+     "success": 0
+    },
+    "reference": {
+     "tasks": 6,
+     "p10": 0.067,
+     "success": 0
+    },
+    "refine": {
+     "tasks": 8,
+     "p10": 0.3,
+     "success": 0.25
+    }
+   },
+   "per_task": {
+    "a01": 0.0,
+    "a02": 0.9,
+    "a03": 0.0,
+    "a04": 0.4,
+    "a05": 0.4,
+    "a06": 0.0,
+    "a07": 0.0,
+    "a08": 0.7,
+    "a09": 0.0,
+    "a10": 0.0,
+    "a11": 0.2,
+    "a12": 0.1,
+    "a13": 0.1,
+    "a14": 0.0,
+    "a15": 0.0,
+    "a16": 0.0,
+    "a17": 0.0,
+    "a18": 0.0,
+    "a19": 0.1,
+    "a20": 0.4,
+    "a21": 0.5,
+    "a22": 0.1,
+    "a23": 0.2,
+    "a24": 0.8,
+    "a25": 0.3,
+    "a26": 0.0,
+    "a27": 0.6,
+    "a28": 0.4,
+    "a29": 0.0,
+    "a30": 0.9
+   }
+  },
+  "sonnet": {
+   "tasks": 30,
+   "unjudged": 0,
+   "p10": 0.847,
+   "success": 0.9,
+   "by_type": {
+    "conversational": {
+     "tasks": 4,
+     "p10": 0.75,
+     "success": 0.75
+    },
+    "filter": {
+     "tasks": 4,
+     "p10": 0.8,
+     "success": 0.75
+    },
+    "negation": {
+     "tasks": 4,
+     "p10": 0.925,
+     "success": 1
+    },
+    "pivot": {
+     "tasks": 4,
+     "p10": 0.9,
+     "success": 1
+    },
+    "reference": {
+     "tasks": 6,
+     "p10": 0.9,
+     "success": 1
+    },
+    "refine": {
+     "tasks": 8,
+     "p10": 0.812,
+     "success": 0.875
+    }
+   },
+   "per_task": {
+    "a01": 1.0,
+    "a02": 1.0,
+    "a03": 1.0,
+    "a04": 0.9,
+    "a05": 0.4,
+    "a06": 0.8,
+    "a07": 0.8,
+    "a08": 0.6,
+    "a09": 0.9,
+    "a10": 1.0,
+    "a11": 0.9,
+    "a12": 0.7,
+    "a13": 0.9,
+    "a14": 1.0,
+    "a15": 0.8,
+    "a16": 0.9,
+    "a17": 1.0,
+    "a18": 1.0,
+    "a19": 0.9,
+    "a20": 0.8,
+    "a21": 0.9,
+    "a22": 1.0,
+    "a23": 1.0,
+    "a24": 0.8,
+    "a25": 0.5,
+    "a26": 0.7,
+    "a27": 1.0,
+    "a28": 0.2,
+    "a29": 1.0,
+    "a30": 1.0
+   },
+   "agent": {
+    "messages": 66,
+    "tool_calls_per_message": 1,
+    "model_calls_per_message": 2,
+    "tool_errors": 0,
+    "fallbacks": 0,
+    "errors": [],
+    "tools_used": {
+     "search_photos": 60,
+     "search_similar": 6,
+     "get_photo": 0
+    },
+    "latency_ms_p50": 3843,
+    "latency_ms_p95": 5530,
+    "cost_usd_total": 0.3038,
+    "cost_usd_per_task": 0.01013
+   }
+  }
+ }
+}

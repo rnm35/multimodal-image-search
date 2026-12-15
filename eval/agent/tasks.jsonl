@@ -1,0 +1,30 @@
+{"id": "a01", "type": "refine", "turns": ["dogs", "only ones on a beach"], "criterion": "a dog on a beach"}
+{"id": "a02", "type": "refine", "turns": ["a city street", "at night, with neon signs"], "criterion": "a city street at night with neon signs"}
+{"id": "a03", "type": "refine", "turns": ["mountains", "with snow on them", "and a lake in front"], "criterion": "snowy mountains with a lake in the foreground"}
+{"id": "a04", "type": "refine", "turns": ["people cooking", "outdoors, on a barbecue"], "criterion": "people cooking on a barbecue outdoors"}
+{"id": "a05", "type": "refine", "turns": ["a bicycle", "being ridden in the rain"], "criterion": "a person riding a bicycle in the rain"}
+{"id": "a06", "type": "refine", "turns": ["birds", "smaller ones, sitting on a branch", "in winter"], "criterion": "a small bird perched on a branch in winter"}
+{"id": "a07", "type": "refine", "turns": ["a market", "selling fruit and vegetables", "seen from above"], "criterion": "a fruit and vegetable market seen from above"}
+{"id": "a08", "type": "refine", "turns": ["boats", "just one boat, on a calm lake at sunrise"], "criterion": "a single boat on a calm lake at sunrise"}
+{"id": "a09", "type": "reference", "turns": ["cats", "more like the first one, but sleeping"], "criterion": "a sleeping cat"}
+{"id": "a10", "type": "reference", "turns": ["old cars", "more like the second one, but red"], "criterion": "a red old or vintage car"}
+{"id": "a11", "type": "reference", "turns": ["a beach", "like the third one, but at sunset"], "criterion": "a beach at sunset"}
+{"id": "a12", "type": "reference", "turns": ["a bowl of soup", "like the first one but with bread next to it"], "criterion": "a bowl of soup with bread beside it"}
+{"id": "a13", "type": "reference", "turns": ["a forest path", "the second one is great, more like that in autumn"], "criterion": "a path through a forest in autumn"}
+{"id": "a14", "type": "reference", "turns": ["horses", "like the first one, but in a field with no fence"], "criterion": "horses in an open field"}
+{"id": "a15", "type": "negation", "turns": ["cats", "not black ones"], "criterion": "a cat that is not black"}
+{"id": "a16", "type": "negation", "turns": ["a beach", "without any people on it"], "criterion": "a beach with no people"}
+{"id": "a17", "type": "negation", "turns": ["cars", "real ones, no toy cars or models"], "criterion": "a real, full-size car (not a toy or model)"}
+{"id": "a18", "type": "negation", "turns": ["flowers", "in a vase", "no roses please"], "criterion": "flowers in a vase that are not roses"}
+{"id": "a19", "type": "pivot", "turns": ["a dog in the snow", "same kind of scene but with a cat instead"], "criterion": "a cat in the snow"}
+{"id": "a20", "type": "pivot", "turns": ["a lighthouse on a cliff", "now a castle in the same kind of setting"], "criterion": "a castle on a cliff or coast"}
+{"id": "a21", "type": "pivot", "turns": ["people playing football", "same but basketball"], "criterion": "people playing basketball"}
+{"id": "a22", "type": "pivot", "turns": ["a red sports car", "actually make it a motorbike"], "criterion": "a red motorbike"}
+{"id": "a23", "type": "conversational", "turns": ["i want something that feels calm", "more like water, less like a room"], "criterion": "a calm, peaceful scene with water"}
+{"id": "a24", "type": "conversational", "turns": ["i'm making a poster for a running club", "something with people actually running, outside"], "criterion": "people running outdoors"}
+{"id": "a25", "type": "conversational", "turns": ["what would a cosy evening look like", "with a fireplace"], "criterion": "a cosy indoor scene with a lit fireplace"}
+{"id": "a26", "type": "conversational", "turns": ["show me what a busy morning commute looks like", "on a train platform"], "criterion": "a crowded train platform with commuters"}
+{"id": "a27", "type": "filter", "turns": ["flowers", "only yellow ones"], "criterion": "yellow flowers"}
+{"id": "a28", "type": "filter", "turns": ["buildings", "mostly blue in colour"], "criterion": "a building that is mostly blue"}
+{"id": "a29", "type": "filter", "turns": ["a sunset", "over the ocean", "with orange skies"], "criterion": "an orange sunset over the ocean"}
+{"id": "a30", "type": "filter", "turns": ["food", "desserts", "chocolate ones"], "criterion": "a chocolate dessert"}

@@ -331,7 +331,8 @@ def submit(pairs_path: Path, corpus: Path, large: Path, judges: list[str]) -> No
         for tag, model in models.items():
             request = {
                 "custom_id": f"{tag}-{pair['pair']}",
-                "params": request_params(model, texts[pair["query"]], photo),
+                # A pair may carry its own text (agent tasks judge against a criterion).
+                "params": request_params(model, pair.get("text") or texts[pair["query"]], photo),
             }
             request_size = len(json.dumps(request))
             if size + request_size > BATCH_BYTES and chunks[-1]:

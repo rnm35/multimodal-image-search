@@ -180,7 +180,7 @@ class Understanding:
         }
 
 
-_NEGATION = re.compile(
+NEGATION = re.compile(
     r"\b(not|no|without|except|excluding|never|nothing|none)\b|n't\b", re.IGNORECASE
 )
 _PERSONAL = re.compile(
@@ -195,7 +195,7 @@ LONG_QUERY_WORDS = 12
 def route(query: str) -> str | None:
     """Why a query should go to the model, or None to search it as typed. Plain visual
     descriptions ("a red car next to a blue car") gain little from a rewrite."""
-    if _NEGATION.search(query):
+    if NEGATION.search(query):
         return "negation"
     if _PERSONAL.search(query):
         return "conversational"
@@ -306,7 +306,7 @@ class QueryUnderstander:
         except (ValueError, ValidationError) as exc:
             result.error = f"invalid answer: {type(exc).__name__}"
             return result
-        if plan.exclude and not _NEGATION.search(query):
+        if plan.exclude and not NEGATION.search(query):
             # Exclusions only when the person ruled something out: a query that talks the
             # model into excluding things cannot empty or skew the results.
             plan = QueryPlan(search_text=plan.search_text)

@@ -103,6 +103,10 @@ class UnknownColourError(ValueError):
     pass
 
 
+class UnknownImageError(KeyError):
+    """No indexed image has this id."""
+
+
 @dataclass(frozen=True)
 class SearchHit:
     id: int
@@ -431,6 +435,35 @@ class SearchService:
         )
         timer.lap("exclude")
         return scores[:, keep], ids[:, keep]
+
+    def search_similar(
+        self,
+        image_id: int,
+        k: int = 10,
+        text: str = "",
+        colour: str | None = None,
+        category: str | None = None,
+        text_weight: float = DEFAULT_TEXT_WEIGHT,
+    ) -> SearchResult:
+        """Photos like the indexed photo `image_id` (from its stored vector, so no photo file
+        is needed), optionally changed as `text` says. The photo itself is left out."""
+        timer = _Timer()
+        state = self._state
+        allowed = self._allowed(state, colour, category)
+        try:
+            vector = state.text_index.reconstruct(int(image_id))
+        except (RuntimeError, KeyError, IndexError) as exc:
+            raise UnknownImageError(f"no image {image_id}") from exc
+        query = (
+            combine(vector, self.text_encoder.encode_texts([text]), text_weight)
+            if text.strip()
+            else l2_normalise(vector)
+        )
+        timer.lap("encode")
+        n = min(k, MAX_K)
+        scores, ids = self._search(state.text_index, query, n + 1, allowed, timer)
+        keep = ids[0] != int(image_id)
+        return self._hits(scores[:, keep][:, :n], ids[:, keep][:, :n], timer)
 
     def search_combined(
         self,

@@ -24,6 +24,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from imgsearch.agent import ConversationError, SearchAgent, Turn
+from imgsearch.budget import Budget, DynamoBudget, MemoryBudget
 from imgsearch.caption import MAX_BEAMS, CaptionService, caption_client, pack_image
 from imgsearch.categories import CATEGORIES as CATEGORY_PROMPTS
 from imgsearch.categories import UnknownCategoryError
@@ -56,6 +58,14 @@ class UnderstandingSetupError(UnderstandingUnavailableError):
     """Query understanding is configured, but could not be set up (e.g. no API key)."""
 
 
+class AgentUnavailableError(ValueError):
+    """The search agent was asked for, but no model is configured."""
+
+
+class AgentSetupError(AgentUnavailableError):
+    """The search agent is configured, but could not be set up (e.g. no API key)."""
+
+
 log = logging.getLogger("imgsearch.api")
 
 
@@ -71,32 +81,59 @@ def _log_to_stderr() -> None:
         package.propagate = False
 
 
-def make_understander(settings: Settings) -> QueryUnderstander:
-    """Query understanding as configured: the API key from SSM (or the environment) and the
-    day's spending counted in DynamoDB (or in memory)."""
-    import anthropic  # only needed when query understanding is turned on
+class Claude:
+    """The Anthropic client and the daily spend cap, made on first use and shared by query
+    understanding and the search agent: the API key comes from SSM (or the environment),
+    and the day's spending is counted in DynamoDB (or in memory)."""
 
-    from imgsearch.budget import Budget, DynamoBudget, MemoryBudget
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._parts: tuple[Any, Budget] | None = None
+        self._lock = threading.Lock()
 
-    api_key = None
-    if settings.anthropic_key_parameter:
-        from imgsearch.aws import ssm_secret
+    def parts(self) -> tuple[Any, Budget]:
+        with self._lock:
+            if self._parts is None:
+                self._parts = self._make()
+            return self._parts
 
-        api_key = ssm_secret(settings.anthropic_key_parameter)
-    limit = settings.understand_daily_limit_usd
-    budget: Budget = (
-        DynamoBudget(settings.understand_budget_table, limit)
-        if settings.understand_budget_table
-        else MemoryBudget(limit)
-    )
-    # No retries: a failed call falls back to the query as typed, which beats waiting.
-    client = anthropic.Anthropic(api_key=api_key, max_retries=0)
-    return QueryUnderstander(
-        client,
-        model=settings.understand_model,
-        timeout_seconds=settings.understand_timeout_seconds,
-        budget=budget,
-    )
+    def _make(self) -> tuple[Any, Budget]:
+        import anthropic  # only needed when a Claude feature is turned on
+
+        settings = self.settings
+        api_key = None
+        if settings.anthropic_key_parameter:
+            from imgsearch.aws import ssm_secret
+
+            api_key = ssm_secret(settings.anthropic_key_parameter)
+        limit = settings.understand_daily_limit_usd
+        budget: Budget = (
+            DynamoBudget(settings.understand_budget_table, limit)
+            if settings.understand_budget_table
+            else MemoryBudget(limit)
+        )
+        # No retries: a failed call falls back to a plain search, which beats waiting.
+        return anthropic.Anthropic(api_key=api_key, max_retries=0), budget
+
+
+def _lazy[T](
+    make: Callable[[], T], error: Callable[[str], Exception], what: str
+) -> Callable[[], T]:
+    """`make()` on first use, kept once it succeeds; a failure is retried next time."""
+    made: list[T] = []
+    lock = threading.Lock()
+
+    def get() -> T:
+        with lock:
+            if not made:
+                try:
+                    made.append(make())
+                except Exception as exc:
+                    log.warning("%s unavailable: %s", what, type(exc).__name__)
+                    raise error(f"{what} is unavailable right now") from exc
+            return made[0]
+
+    return get
 
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -170,6 +207,32 @@ class SearchResponse(BaseModel):
     results: list[Hit]
     timings_ms: dict[str, float]
     understanding: UnderstandingInfo | None = None
+
+
+class AgentMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+    results: list[int] = []  # for the agent's replies: the photo ids shown, in order
+
+
+class AgentRequest(BaseModel):
+    messages: list[AgentMessage]
+
+
+class AgentInfo(BaseModel):
+    source: str  # agent, or fallback (a plain search of the last message)
+    model: str
+    error: str | None
+    model_calls: int
+    tool_calls: list[dict[str, Any]]
+    latency_ms: float
+    cost_usd: float
+
+
+class AgentResponse(BaseModel):
+    reply: str
+    results: list[Hit]
+    agent: AgentInfo
 
 
 class GalleryResponse(BaseModel):
@@ -297,7 +360,8 @@ def create_app(
     settings: Settings | None = None,
     service_factory: ServiceFactory = default_service_factory,
     understander: QueryUnderstander | None = None,
-    understander_factory: Callable[[Settings], QueryUnderstander] = make_understander,
+    understander_factory: Callable[[Settings], QueryUnderstander] | None = None,
+    agent_factory: Callable[[Settings, SearchService], SearchAgent] | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     _log_to_stderr()
@@ -385,6 +449,16 @@ def create_app(
             return _error(503, "understanding_unavailable", str(exc))
         return _error(400, "no_understanding", str(exc))
 
+    @app.exception_handler(AgentUnavailableError)
+    async def agent_error(_: Request, exc: AgentUnavailableError) -> JSONResponse:
+        if isinstance(exc, AgentSetupError):
+            return _error(503, "agent_unavailable", str(exc))
+        return _error(400, "no_agent", str(exc))
+
+    @app.exception_handler(ConversationError)
+    async def conversation_error(_: Request, exc: ConversationError) -> JSONResponse:
+        return _error(400, "bad_conversation", str(exc))
+
     @app.exception_handler(LabelsUnavailableError)
     async def labels_error(_: Request, exc: LabelsUnavailableError) -> JSONResponse:
         return _error(400, "no_labels", str(exc))
@@ -456,8 +530,28 @@ def create_app(
         response.understanding = UnderstandingInfo(**summary)
         return response
 
-    understanders: dict[str, QueryUnderstander] = {}
-    understanders_lock = threading.Lock()
+    claude = Claude(settings)
+
+    def default_understander(s: Settings) -> QueryUnderstander:
+        client, budget = claude.parts()
+        return QueryUnderstander(
+            client,
+            model=s.understand_model,
+            timeout_seconds=s.understand_timeout_seconds,
+            budget=budget,
+        )
+
+    def default_agent(s: Settings, svc: SearchService) -> SearchAgent:
+        client, budget = claude.parts()
+        return SearchAgent(
+            client, svc, model=s.agent_model, timeout_seconds=s.agent_timeout_seconds, budget=budget
+        )
+
+    lazy_understander = _lazy(
+        lambda: (understander_factory or default_understander)(settings),
+        UnderstandingSetupError,
+        "query understanding",
+    )
 
     def understanding() -> QueryUnderstander:
         """The query understander, made on first use."""
@@ -465,16 +559,46 @@ def create_app(
             return understander
         if not settings.understand_model:
             raise UnderstandingUnavailableError("query understanding is not enabled here")
-        with understanders_lock:
-            if "u" not in understanders:
-                try:
-                    understanders["u"] = understander_factory(settings)
-                except Exception as exc:  # retried on the next request
-                    log.warning("query understanding unavailable: %s", type(exc).__name__)
-                    raise UnderstandingSetupError(
-                        "query understanding is unavailable right now"
-                    ) from exc
-        return understanders["u"]
+        return lazy_understander()
+
+    agents: dict[int, Callable[[], SearchAgent]] = {}
+
+    def agent_for(svc: SearchService) -> SearchAgent:
+        """The search agent for this service (one per loaded service), made on first use."""
+        if not settings.agent_model:
+            raise AgentUnavailableError("the search agent is not enabled here")
+        key = id(svc)
+        if key not in agents:
+            agents[key] = _lazy(
+                lambda: (agent_factory or default_agent)(settings, svc),
+                AgentSetupError,
+                "the search agent",
+            )
+        return agents[key]()
+
+    @app.post("/api/v1/agent")
+    def agent(request: Request, body: AgentRequest) -> AgentResponse:
+        """One turn of a conversational search: the conversation so far (with the photo ids
+        shown after each reply) in, a short reply and the photos to show out."""
+        svc = service(request)
+        turns = [Turn(role=m.role, content=m.content, results=m.results) for m in body.messages]
+        answer = agent_for(svc).reply(turns)
+        response = _to_response(SearchResult(hits=answer.hits), svc, thumbs)
+        return AgentResponse(
+            reply=answer.text,
+            results=response.results,
+            agent=AgentInfo(
+                source=answer.source,
+                model=answer.model,
+                error=answer.error,
+                model_calls=answer.model_calls,
+                tool_calls=[
+                    {"name": c.name, "input": c.input, "error": c.error} for c in answer.tool_calls
+                ],
+                latency_ms=round(answer.latency_ms, 1),
+                cost_usd=round(answer.cost_usd, 6),
+            ),
+        )
 
     @app.post("/api/v1/search/image")
     async def search_image(

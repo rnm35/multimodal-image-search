@@ -230,6 +230,19 @@ class ShardedIndex:
         )
         return scores, ids
 
+    def reconstruct(self, id_: int) -> Vectors:
+        """The stored vector of image `id_`, from whichever shard holds it."""
+        request = {"op": "vector", "encoder": self.encoder, "id": int(id_)}
+
+        def ask(n: int) -> dict[str, Any]:
+            return self._call(n, request)
+
+        replies = list(self._pool.map(ask, range(len(self._transports))))
+        for reply in replies:
+            if reply.get("vector"):
+                return unpack_vector(str(reply["vector"]), self.dim)
+        raise KeyError(f"no shard holds image {id_}")
+
     def check(self) -> list[dict[str, Any]]:
         """Ask every shard what it holds; raise ShardError if it is not what the manifest
         says. Also wakes cold shards, all at once."""
@@ -358,12 +371,25 @@ class ShardService:
             }
         }
 
+    def _vector(self, request: dict[str, Any]) -> dict[str, Any]:
+        """The stored vector of one image, or {"vector": None} if this shard does not hold it."""
+        index = self.indexes.get(str(request.get("encoder")))
+        if index is None:
+            return {"error": f"no index for encoder {request.get('encoder')!r}"}
+        try:
+            vector = index.reconstruct(int(request.get("id", -1)))
+        except (RuntimeError, KeyError, IndexError, ValueError, TypeError):
+            return {"vector": None}
+        return {"vector": pack_vector(vector[0])}
+
     def handle(self, request: dict[str, Any]) -> dict[str, Any]:
         """Answer one router request; bad requests get {"error": ...}, never an exception."""
         try:
             op = request.get("op")
             if op == "info":
                 return self.info()
+            if op == "vector":
+                return self._vector(request)
             if op != "search":
                 return {"error": f"unknown op {op!r}"}
             index = self.indexes.get(str(request.get("encoder")))

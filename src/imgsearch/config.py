@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     # DynamoDB table that counts the day's spending across instances; "" counts in memory,
     # per process (enough for one local server, not for Lambda).
     understand_budget_table: str = ""
+    # The conversational search agent (imgsearch.agent): the Claude model behind
+    # POST /api/v1/agent, or "" for off. Shares the key and the daily spend cap above.
+    agent_model: str = ""
+    # Per model call; a turn may make several.
+    agent_timeout_seconds: float = Field(default=20, gt=0)
     # SSM parameter (SecureString) holding the Anthropic API key; "" reads ANTHROPIC_API_KEY
     # from the environment instead. The key never appears in the image or Terraform state.
     anthropic_key_parameter: str = ""
