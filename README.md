@@ -686,6 +686,55 @@ Haiku judge (yes, partly or no; 1,019 pairs through the Batch API, $0.05).
   a sum) no longer require a search. Under the first checks Haiku passed 4 of 12; the saved
   answers are re-checked in CI, as for the query-understanding suite.
 
+## LangChain and LlamaIndex retrievers
+
+[`integrations/`](integrations) publishes the search API as a LangChain retriever and a
+LlamaIndex retriever, so the index can be dropped into either framework's chains or query
+engines. Both are thin wrappers over a small HTTP client for `/api/v1/search/text`. They
+need no model weights and work against the deployed service (`uv sync --group
+integrations`):
+
+```python
+from integrations.langchain_retriever import ImageSearchRetriever
+
+retriever = ImageSearchRetriever(base_url="https://<function-url>", k=5, colour="red")
+docs = retriever.invoke("a red bus in London")
+docs[0].page_content  # "Bicycle, Bus, Bus driver, Double-decker bus, ..."
+docs[0].metadata["thumbnail_url"]  # "https://<cloudfront>/thumbs/654761.webp"
+```
+
+```python
+from integrations.llamaindex_retriever import ImageSearchRetriever
+
+nodes = ImageSearchRetriever("https://<function-url>", k=5).retrieve("a red bus in London")
+nodes[0].score, nodes[0].node.image_url  # an ImageNode, for multimodal query engines
+```
+
+Each result is one photo:
+
+- **Text** is its caption, else its labels, which is what a text-only chain can read.
+- **The thumbnail URL** is made absolute, for a multimodal model or a page.
+- **Metadata** carries the id, score, labels, categories, colours and licence.
+- **Options:** filters, hybrid search and query understanding pass through; API errors are
+  raised with their code.
+
+The tests run both retrievers against the real API app and check they return the same photos,
+in the same order, as the search service.
+
+**Why the rest of the project calls the Anthropic SDK directly** instead of going through
+either framework: the agent and the Q&A each run a handful of calls in one request, and what
+matters there is control. That means:
+
+- checking the spend cap before every call;
+- prompt caching on the system prompt;
+- strict tool schemas and structured outputs;
+- a plain fallback on any failure;
+- exact token and cost accounting per call.
+
+Each of those is a line or two against the SDK and a layer to work around in a framework. The
+retrievers are the other direction: they let a framework user call this search engine without
+knowing its API.
+
 ## On AWS Lambda
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with

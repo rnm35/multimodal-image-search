@@ -32,6 +32,10 @@ dev = [
     "ruff==0.17.6",
     "pyright==1.1.414",
 ]
+integrations = [
+    "langchain-core==1.8.4",
+    "llama-index-core==0.14.26",
+]
 # PyTorch models: benchmarking and ONNX export. Serving runs on onnxruntime alone.
 models = [
     "torch==2.15.0",
@@ -83,7 +87,7 @@ known-first-party = ["imgsearch", "apps"]
 "src/imgsearch/eval/{download,runner}.py" = ["T201"]  # progress to stderr
 
 [tool.pyright]
-include = ["src", "apps", "tests"]
+include = ["src", "apps", "integrations", "tests"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 # torch, torchvision, faiss and open_clip ship no (or partial) type information.
