@@ -15,7 +15,7 @@ from apps.api.main import create_app
 from imgsearch.cli import main
 from imgsearch.colour_index import ColourIndex
 from imgsearch.config import Settings
-from imgsearch.search import MAX_K, CorpusInconsistentError, SearchService
+from imgsearch.search import MAX_K, SHARD_MAX_K, CorpusInconsistentError, SearchService
 from imgsearch.shards import (
     MANIFEST_FILE,
     ShardError,
@@ -36,7 +36,7 @@ QUERIES = ["red", "blue", "a yellow thing", "white", "something else entirely"]
 
 def shard_services(corpus: Corpus, shards: int) -> list[ShardService]:
     split_corpus(corpus.paths, shards)
-    return [ShardService(shard_root(corpus.paths.root, n), MAX_K) for n in range(shards)]
+    return [ShardService(shard_root(corpus.paths.root, n), SHARD_MAX_K) for n in range(shards)]
 
 
 def router(corpus: Corpus, transports: list[Transport]) -> SearchService:
@@ -64,6 +64,15 @@ def test_sharded_search_matches_the_whole_index(corpus: Corpus, shards: int) -> 
         whole.search_combined(query, "green", k=5)
     )
     assert hits(sharded.browse_colour("red")) == hits(whole.browse_colour("red"))
+
+
+def test_exclusions_work_through_shards(corpus: Corpus) -> None:
+    # Exclusions search EXCLUDE_DEPTH deep, past the public k limit: shards must accept it.
+    whole = corpus.service()
+    sharded = router(corpus, [s.handle for s in shard_services(corpus, 2)])
+    for q, exclude in [("yellow", ["green"]), ("a red thing", ["blue", "white"])]:
+        expected = hits(whole.search_by_text(q, k=8, exclude=exclude))
+        assert hits(sharded.search_by_text(q, k=8, exclude=exclude)) == expected
 
 
 def test_shards_split_the_ids_and_the_colours(corpus: Corpus) -> None:
@@ -127,7 +136,7 @@ def test_shard_requests_are_validated(corpus: Corpus) -> None:
         {**good, "op": "delete"},
         {**good, "encoder": "nope"},
         {**good, "k": 0},
-        {**good, "k": MAX_K + 1},
+        {**good, "k": SHARD_MAX_K + 1},
         {**good, "colour": "plaid"},
         {**good, "vector": pack_vector(np.ones(5, dtype=np.float32))},
         {**good, "vector": "not base64!"},

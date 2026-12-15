@@ -36,6 +36,7 @@ from imgsearch.search import (
     DEFAULT_TEXT_WEIGHT,
     MAX_K,
     MAX_PAGE,
+    SHARD_MAX_K,
     CorpusInconsistentError,
     GalleryPage,
     LabelsUnavailableError,
@@ -633,7 +634,7 @@ def create_shard_app(settings: Settings) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        app.state.shard = ShardService(settings.data_dir, MAX_K)
+        app.state.shard = ShardService(settings.data_dir, SHARD_MAX_K)
         log.info("shard ready: %s", app.state.shard.info())
         yield
 

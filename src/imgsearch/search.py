@@ -68,6 +68,8 @@ LABEL_WEIGHT = 0.75
 # encoders largely ignore negation, so "not black" has to be handled outside the vector.
 EXCLUDE_DEPTH = 1000
 MAX_EXCLUDE = 3
+# The deepest search the router asks a shard for: exclusions look EXCLUDE_DEPTH deep.
+SHARD_MAX_K = max(MAX_K, EXCLUDE_DEPTH)
 
 
 def fuse(
