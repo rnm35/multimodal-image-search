@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,12 @@ def preprocess(image: Image.Image) -> npt.NDArray[np.float32]:
 
 
 class Siglip2OnnxEncoder:
-    """Sessions are safe to call from several threads, so no lock is needed."""
+    """Sessions are safe to call from several threads, so no lock is needed to run them.
+
+    Graphs in `preload` load at once; the others on first use. The default loads only the
+    text graph: most of a cold start on Lambda is reading model weights from a container
+    image fetched lazily, and the first request after one is almost always a text search,
+    so the image graph (0.37 GB of the 0.91 GB) waits until an image search needs it."""
 
     def __init__(
         self,
@@ -38,22 +44,45 @@ class Siglip2OnnxEncoder:
         batch_size: int = 16,
         threads: int = 0,
         providers: Sequence[str] = ("CPUExecutionProvider",),
+        preload: Sequence[str] = ("text",),
     ) -> None:
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = threads  # 0: one per physical core
-        self._sessions: dict[str, Any] = {}
-        for kind in ("image", "text"):
-            path = model_dir / f"{kind}.onnx"
+        self._options = ort.SessionOptions()
+        self._options.intra_op_num_threads = threads  # 0: one per physical core
+        self._providers = list(providers)
+        self._paths = {kind: model_dir / f"{kind}.onnx" for kind in ("image", "text")}
+        for path in self._paths.values():
             if not path.exists():
                 raise FileNotFoundError(f"{path} not found; run `imgsearch export-onnx` first")
-            self._sessions[kind] = ort.InferenceSession(str(path), options, providers=providers)
+        self._sessions: dict[str, Any] = {}
+        self._lock = threading.Lock()
+        for kind in preload:
+            self._session(kind)
         self._tokenizer = SiglipTokenizer(model_dir / "tokenizer.json")
         self._batch_size = batch_size
         self.name = name
-        self.dim = int(self._sessions["image"].get_outputs()[0].shape[-1])
+        # Both towers project into the same space, so either graph gives the dimension.
+        kind = next(iter(self._sessions), "text")
+        self.dim = int(self._session(kind).get_outputs()[0].shape[-1])
+
+    @property
+    def loaded(self) -> list[str]:
+        """The graphs loaded so far."""
+        return sorted(self._sessions)
+
+    def _session(self, kind: str) -> Any:
+        session = self._sessions.get(kind)
+        if session is None:
+            with self._lock:  # two first requests must not load the same graph twice
+                session = self._sessions.get(kind)
+                if session is None:
+                    session = ort.InferenceSession(
+                        str(self._paths[kind]), self._options, providers=self._providers
+                    )
+                    self._sessions[kind] = session
+        return session
 
     def _run(self, kind: str, batch: npt.NDArray[Any]) -> npt.NDArray[np.float32]:
-        return self._sessions[kind].run(None, {"x": batch})[0]
+        return self._session(kind).run(None, {"x": batch})[0]
 
     def encode_images(self, images: list[Image.Image]) -> Vectors:
         if not images:

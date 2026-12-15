@@ -174,10 +174,12 @@ def test_onnx_export_matches_pytorch(tmp_path: Path) -> None:
     torch_encoder = Siglip2Encoder()
     for folder, text_floor in ((full, 0.9999), (small, 0.98)):
         onnx = Siglip2OnnxEncoder(folder)
+        assert onnx.loaded == ["text"]  # the image graph loads on first use
         image_cos = (torch_encoder.encode_images(images) * onnx.encode_images(images)).sum(axis=1)
         text_cos = (torch_encoder.encode_texts(texts) * onnx.encode_texts(texts)).sum(axis=1)
         assert image_cos.min() > 0.9999
         assert text_cos.min() > text_floor
+        assert onnx.loaded == ["image", "text"]
         del onnx  # release the memory-mapped weights so Windows can delete tmp_path
 
 

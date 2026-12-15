@@ -15,6 +15,10 @@
 // background, which also starts the function. The page's first API call then finds it
 // starting or ready while the visitor types. Everything else goes straight through.
 //
+// Keep-warm: a cron trigger (Settings > Trigger events > Cron triggers: */5 * * * *) calls
+// /readyz every 5 minutes, which wakes the router and both shards. It does not make a cold
+// start faster; it makes visitors meet one rarely. Without the trigger it does nothing.
+//
 // Deploy: Workers & Pages > Create > Worker, paste this file, then Settings > Domains &
 // Routes > Add > Custom domain: imagesearch.manrajsandhu.dev (Cloudflare adds the DNS
 // record and certificate). Set ORIGIN if the Function URL changes.
@@ -37,6 +41,15 @@ export default {
       return page(request, url, ctx);
     }
     return forward(request, url);
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      fetch(ORIGIN + "/readyz", { headers: { "user-agent": "imagesearch-keep-warm" } }).then(
+        (response) => console.log(`keep-warm: /readyz ${response.status}`),
+        (error) => console.log(`keep-warm failed: ${error}`),
+      ),
+    );
   },
 };
 
