@@ -843,10 +843,30 @@ router's cold starts on 15 December, with the logs' timestamps:
   the ~9 s is Lambda starting the environment and fetching the image, which code changes do not
   reach. The remaining lever is to make cold starts rare: a Cloudflare cron trigger calls
   `/readyz` every 5 minutes (the `scheduled` handler in `infra/cloudflare/worker.js`), which
-  wakes the router and both shards.
+  wakes the router and both shards. The logs show it working: a 30-45 ms call every 5
+  minutes and no cold start between them.
 - **Tried and dropped:** loading the two ONNX graphs in parallel took 1.5 s on this PC,
   against 0.8 s one after the other (creating a session is CPU-bound once the files are
   cached). Optimising the graphs ahead of time would save about 0.25 s. Neither was kept.
+
+**Repeated searches from the edge.** The Worker also caches text, colour and category
+searches for a day, keyed on the path and its sorted parameters, so a search someone has
+already made is answered by Cloudflare without reaching Lambda (with `understand=true`, also
+without a Claude call). Errors, "starting" replies and searches whose query understanding fell
+back are never cached. Lambda does not poll for new indexes, so results change only with a
+deploy; a version in the cache key is bumped when one changes the index. Responses say
+`x-search-cache: hit` or `miss`, and the page labels a hit, since its timings are those of
+the search that filled the cache. Twenty different searches, each sent twice through the
+domain from the UK with Lambda warm ([`eval/aws/edge-cache.json`](eval/aws/edge-cache.json)):
+
+| | Median | 90th percentile |
+|---|---|---|
+| First time (Worker, router, both shards) | 346 ms | 453 ms |
+| **Repeated (Cloudflare's cache)** | **34 ms** | **48 ms** |
+
+Cloudflare's cache is per data centre, so a hit in London does not help a visitor in Sydney,
+whose first search fills their own location's copy. Image uploads are not cached: each
+photo is new.
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
 the 200k corpus baked into the image, and serves thumbnails from S3 through CloudFront. Each

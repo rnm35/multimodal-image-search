@@ -1,0 +1,184 @@
+{
+ "date": "2026-12-15",
+ "url": "https://imagesearch.manrajsandhu.dev",
+ "client": "home connection, UK (Cloudflare London)",
+ "k": 24,
+ "rows": [
+  {
+   "q": "a dog running on a beach",
+   "first_ms": 452.7,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 62.9,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a city skyline at night",
+   "first_ms": 428.5,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 43.3,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a cup of coffee and a book",
+   "first_ms": 248.8,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 46.9,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a man fishing from a pier",
+   "first_ms": 248.1,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 68.0,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a field of sunflowers",
+   "first_ms": 424.3,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 33.2,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a cyclist on a mountain road",
+   "first_ms": 639.9,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 34.3,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a birthday cake with candles",
+   "first_ms": 256.6,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 32.5,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a seagull on a rooftop",
+   "first_ms": 450.0,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 48.1,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a steam train on a bridge",
+   "first_ms": 237.7,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 27.6,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a girl with a red umbrella",
+   "first_ms": 231.1,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 42.8,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a waterfall in a forest",
+   "first_ms": 390.2,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 30.0,
+   "second_cache": "hit"
+  },
+  {
+   "q": "an elephant crossing a river",
+   "first_ms": 525.6,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 29.9,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a chess game in a park",
+   "first_ms": 389.1,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 43.6,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a skateboarder in mid air",
+   "first_ms": 324.3,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 45.0,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a frozen lake with skaters",
+   "first_ms": 293.6,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 34.3,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a rusty car in a field",
+   "first_ms": 366.7,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 40.3,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a basket of puppies",
+   "first_ms": 300.5,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 31.2,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a busy night market",
+   "first_ms": 252.3,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 30.0,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a surfer on a big wave",
+   "first_ms": 404.6,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 29.3,
+   "second_cache": "hit"
+  },
+  {
+   "q": "a library with tall shelves",
+   "first_ms": 236.7,
+   "first_cache": "miss",
+   "colo": "LHR",
+   "second_ms": 28.4,
+   "second_cache": "hit"
+  }
+ ],
+ "first_ms_median": 345.5,
+ "first_ms_p90": 452.7,
+ "first_cache_counts": {
+  "miss": 20
+ },
+ "second_ms_median": 34.3,
+ "second_ms_p90": 48.1,
+ "second_cache_counts": {
+  "hit": 20
+ },
+ "worker": "infra/cloudflare/worker.js at c13394d (SEARCH_CACHE_VERSION 1, a day's TTL)",
+ "notes": [
+  "Each query sent twice through the domain: the first is a miss (Worker -> Lambda router -> both shards), the second a hit from Cloudflare's cache. Lambda was warm (the keep-warm cron); an earlier run one minute after a deploy (misses 599 ms median, up to 3.7 s, while the new environment read its files) is not used.",
+  "Cloudflare's cache is per data centre: a hit here is a hit in London only; a visitor elsewhere fills their own location's copy.",
+  "For reference, warm requests straight to the Function URL from the same connection took 380-430 ms (5 runs, one query)."
+ ]
+}
