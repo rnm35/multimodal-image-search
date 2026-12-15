@@ -369,18 +369,20 @@ found; P@10 counts only 2s.
 
 | 1M images, 240 judged queries | nDCG@10 all | vague | specific | P@10 all | vague | specific |
 |---|---|---|---|---|---|---|
-| Vectors only | 0.909 | 0.867 | 0.951 | 0.829 | 0.753 | 0.905 |
-| Hybrid, label weight 0.75 | 0.895 | 0.866 | 0.924 | 0.806 | 0.752 | 0.860 |
-| Hybrid, label weight 0.25 | 0.907 | 0.868 | 0.946 | 0.826 | 0.754 | 0.898 |
-| Labels reorder the vector top 100, 0.25 | 0.905 | 0.868 | 0.943 | 0.825 | 0.753 | 0.897 |
-| **Query understanding, Haiku 5.5, routed** | **0.930** | 0.900 | **0.960** | 0.853 | 0.792 | **0.915** |
-| Query understanding, Sonnet 5.5, routed | 0.933 | 0.906 | 0.960 | 0.859 | 0.803 | 0.915 |
-| Query understanding, Haiku 5.5, every query | 0.928 | 0.900 | 0.956 | 0.852 | 0.794 | 0.909 |
+| Vectors only | 0.908 | 0.865 | 0.951 | 0.829 | 0.753 | 0.905 |
+| Hybrid, label weight 0.75 | 0.894 | 0.864 | 0.923 | 0.806 | 0.752 | 0.860 |
+| Hybrid, label weight 0.25 | 0.905 | 0.865 | 0.945 | 0.826 | 0.754 | 0.898 |
+| Labels reorder the vector top 100, 0.25 | 0.904 | 0.865 | 0.942 | 0.825 | 0.753 | 0.897 |
+| **Query understanding, Haiku 5.5, routed** | **0.928** | 0.897 | **0.959** | 0.853 | 0.792 | **0.915** |
+| Query understanding, Sonnet 5.5, routed | 0.931 | 0.903 | 0.959 | 0.859 | 0.803 | 0.915 |
+| Query understanding, Haiku 5.5, every query | 0.927 | 0.898 | 0.955 | 0.852 | 0.794 | 0.909 |
+| BLIP ITM reorders the vector top 50 | 0.919 | 0.891 | 0.948 | 0.850 | 0.794 | 0.907 |
+| BLIP ITM and vector orders fused | 0.923 | 0.889 | 0.957 | 0.852 | 0.784 | 0.919 |
 
 All rows are scored on the same pool (every method's top 20), so they compare directly.
 
-- Labels hurt specific queries at every weight (0.75: nDCG -0.027, 95% interval -0.040 to
-  -0.017; worse on 37 queries, better on 14) and leave vague ones alone. The judge's reasons
+- Labels hurt specific queries at every weight (0.75: nDCG -0.027, 95% interval -0.039 to
+  -0.016; worse on 37 queries, better on 14) and leave vague ones alone. The judge's reasons
   name the cause: a piano, but in a church, for "a grand piano on a stage"; an alley with no
   laundry for "a narrow alley with laundry hanging overhead". The worst-hit tags are
   fine-grained (P@10 -0.09) and relation (-0.08).
@@ -404,7 +406,7 @@ and a candidate is dropped when it matches the phrase better than the query.
 
 - **Router.** Plain visual descriptions gain nothing from a rewrite, so a rule-based router
   sends only conversational, negated, "for a ..." and long queries to the model: 49 of the
-  240. Routed and unrouted score the same (nDCG 0.930 against 0.928), at a fifth of the calls.
+  240. Routed and unrouted score the same (nDCG 0.928 against 0.927), at a fifth of the calls.
 - **Guardrails.** The answer is constrained by a JSON schema and validated again (length
   limits, at most three exclusions). Exclusions are kept only when the query itself contains
   a negation, so a query that talks the model into excluding things cannot empty the results.
@@ -418,10 +420,10 @@ and a candidate is dropped when it matches the phrase better than the query.
 
 **Results** (same judged pool as above; [`scripts/understand_eval.py`](scripts/understand_eval.py)):
 
-- Routed Haiku lifts nDCG@10 from 0.909 to 0.930 (+0.020, 95% interval +0.004 to +0.038;
+- Routed Haiku lifts nDCG@10 from 0.908 to 0.928 (+0.020, 95% interval +0.004 to +0.038;
   better on 29 queries, worse on 16) and P@10 from 0.829 to 0.853. Nearly all of it is vague
   queries (P@10 0.753 to 0.792); specific queries barely move, as intended.
-- Conversational queries gain most: nDCG 0.694 to 0.856, P@10 0.45 to 0.69. Mood queries:
+- Conversational queries gain most: nDCG 0.691 to 0.851, P@10 0.45 to 0.69. Mood queries:
   P@10 0.76 to 0.83.
 - Exclusions work where the vectors fail outright: "a cat that is not black" (nDCG 0.00 to
   0.52) and "cars, but not toy cars" (0.00 to 0.64).
@@ -431,7 +433,7 @@ and a candidate is dropped when it matches the phrase better than the query.
   (0.77 to 0.26), where the original wording found a varied page the judge accepted. Taking
   "for a ..." queries out of the router is the obvious fix, but it was found on these same
   queries, so it needs fresh queries to confirm before it counts.
-- Sonnet is slightly better on vague queries (0.906 against 0.900), within noise, at 17 times
+- Sonnet is slightly better on vague queries (0.903 against 0.897), within noise, at 17 times
   the price and with a slower tail; Haiku is the default.
 
 **Prompt injection** ([`eval/understand/injection.jsonl`](eval/understand/injection.jsonl),
@@ -451,6 +453,35 @@ collection), not a job for the rewrite.
 `GET /api/v1/search/text?understand=true` uses it when `IMGSEARCH_UNDERSTAND_MODEL` is set
 (and `ANTHROPIC_API_KEY`); without it the API answers 400 `no_understanding`. The live
 deployment does not set it yet.
+
+## Re-ranking the top 50 with BLIP
+
+SigLIP scores a photo and a query as two separate vectors, so details and relations must
+survive one dot product. BLIP's image-text matching head (`Salesforce/blip-itm-base-coco`,
+BSD-3) reads the query and the photo together with cross-attention and outputs the
+probability that they match. That is far too slow to search a million photos, but it can
+reorder a short list. `scripts/rerank_eval.py` scores each judged query's vector top 50 with
+it and adds two methods to the judged pool: BLIP's order alone, and BLIP's order fused with
+the vector order (reciprocal rank fusion, equal weights). Haiku graded the 2,051 new pairs
+($0.07). Results are in the table above.
+
+- Fused with the vector order, BLIP lifts nDCG@10 from 0.908 to 0.923 (+0.015, 95% interval
+  +0.008 to +0.023; better on 81 queries, worse on 35) and P@10 from 0.829 to 0.852. Its gain
+  is smaller than query understanding's (+0.020) but steadier: the interval is less than half
+  as wide, and it improves specific queries too (P@10 0.905 to 0.919).
+- BLIP alone helps vague queries more (P@10 0.753 to 0.794) but loses fine-grained ones (0.96
+  to 0.87; species, breeds and models, 14 queries). Fusing keeps most of the vectors'
+  precision there (0.91).
+- Relation queries do not improve (P@10 0.91 to 0.92 fused), against the expectation that
+  cross-attention would read "on", "under" and "behind" better.
+- The two methods fix different queries. Re-ranking cannot change which 50 photos come back,
+  so it does nothing for negation ("a cat that is not black" stays at nDCG 0), which only
+  query understanding's exclusions fix; on queries about a use it does no harm (P@10 0.69 to
+  0.72), where the rewrite hurts.
+- **Cost: 18 s per query** (17.9 s p50, 19.3 s p95) for 50 pairs on this PC's CPU in
+  PyTorch, about 0.36 s per pair. That rules it out for live search on Lambda as it stands;
+  it would need a GPU, an ONNX export with the photo side cached per image, or a shorter list.
+  It is an offline measurement of what a cross-encoder adds, and search does not use it.
 
 ## On AWS Lambda
 
