@@ -820,6 +820,30 @@ router's cold starts on 15 December, with the logs' timestamps:
   sets were measured on different days, and each forced start finds the image already
   cached on Lambda's hosts. A start after a long idle, when Lambda fetches the image again,
   is slower (the 37-40 s above), and these runs cannot force that.
+- **Loading the image model later** (the same method, 8 forced fresh starts per row, plus 3-4
+  with an image upload as the first request:
+  [`cold-start-d916653.json`](eval/aws/cold-start-d916653.json),
+  [`cold-start-3233f4d.json`](eval/aws/cold-start-3233f4d.json)). The router needs only the
+  text model (0.54 of the 0.91 GB of weights) for a text search, so I tried loading the image
+  model on first use and then in the background:
+
+  | Router loads the image model | Text search first | Image upload first | Image upload after a text search |
+  |---|---|---|---|
+  | At start-up (`4f7c8c5`) | 8.9 s median, 11.4 s slowest | not measured | warm |
+  | When an image search comes (`d916653`) | **8.0 s**, 8.3 s | 11.8-13.9 s | 2.9-3.4 s |
+  | **In the background after start-up** (`3233f4d`, live) | 8.8 s, **9.3 s** | **8.8-9.7 s** | **0.5-0.7 s** |
+
+  Loading it on first use saved about a second on text searches, but made an image search
+  sent first wait 12-14 s, and image search is the main feature, so it did not stay. Loading
+  it in the background keeps image uploads close to a text search, and the first image search
+  after a text one finds the model ready. Against loading both models at start-up it gains
+  little: the slowest text-first start drops from 11.4 to 9.3 s and the median stays the same,
+  because the background load competes with the indexes for the CPU (their stage went from
+  1.7 to 2.4 s). The model is not what is left of a cold start: on this evidence, the rest of
+  the ~9 s is Lambda starting the environment and fetching the image, which code changes do not
+  reach. The remaining lever is to make cold starts rare: a Cloudflare cron trigger calls
+  `/readyz` every 5 minutes (the `scheduled` handler in `infra/cloudflare/worker.js`), which
+  wakes the router and both shards.
 - **Tried and dropped:** loading the two ONNX graphs in parallel took 1.5 s on this PC,
   against 0.8 s one after the other (creating a session is CPU-bound once the files are
   cached). Optimising the graphs ahead of time would save about 0.25 s. Neither was kept.

@@ -1,0 +1,228 @@
+{
+ "date": "2026-12-15",
+ "image": "3233f4d-1m-labels",
+ "url": "https://yzbfkpqii44knpao4zei6hdjdi0xdxhs.lambda-url.eu-north-1.on.aws",
+ "query": "a red double-decker bus in London",
+ "change": "The router loads the text graph at start-up and the image graph on a background thread straight after.",
+ "method": "scripts/cold_start_bench.py, one round per invocation (fresh AWS credentials each); each round forces new environments for the router and both shards twice: once timed by the first /readyz (as eval/aws/lambda-1m-shards2.json), once by a text search sent as the first request. Lambda had the image cached (forced restarts, not starts after a long idle). Image-first: a forced fresh start, then an image upload (a photo of a red bus) as the first request; and a forced fresh start, a text search, then an image upload.",
+ "after_deploy_first_readyz_s": 21.66,
+ "runs": [
+  {
+   "readyz_s": 7.68,
+   "readyz_status": 200,
+   "search_s": 0.52,
+   "first_search_s": 9.25,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 8.58,
+   "readyz_status": 200,
+   "search_s": 0.25,
+   "first_search_s": 9.22,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 8.97,
+   "readyz_status": 200,
+   "search_s": 0.37,
+   "first_search_s": 9.18,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 8.68,
+   "readyz_status": 200,
+   "search_s": 0.25,
+   "first_search_s": 8.7,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 9.26,
+   "readyz_status": 200,
+   "search_s": 0.24,
+   "first_search_s": 8.53,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 8.71,
+   "readyz_status": 200,
+   "search_s": 0.24,
+   "first_search_s": 7.69,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 7.92,
+   "readyz_status": 200,
+   "search_s": 0.35,
+   "first_search_s": 8.73,
+   "first_search_status": 200
+  },
+  {
+   "readyz_s": 9.28,
+   "readyz_status": 200,
+   "search_s": 0.24,
+   "first_search_s": 8.89,
+   "first_search_status": 200
+  }
+ ],
+ "image_first": [
+  {
+   "first_image_s": 9.7,
+   "next_image_s": 0.44
+  },
+  {
+   "first_image_s": 9.47,
+   "next_image_s": 0.44
+  },
+  {
+   "first_image_s": 9.04,
+   "next_image_s": 0.43
+  },
+  {
+   "first_image_s": 8.79,
+   "next_image_s": 0.65
+  }
+ ],
+ "text_then_image": [
+  {
+   "first_text_s": 10.24,
+   "first_image_s": 0.51,
+   "next_image_s": 0.43
+  },
+  {
+   "first_text_s": 10.22,
+   "first_image_s": 0.54,
+   "next_image_s": 0.44
+  },
+  {
+   "first_text_s": 9.49,
+   "first_image_s": 0.67,
+   "next_image_s": 0.42
+  },
+  {
+   "first_text_s": 8.46,
+   "first_image_s": 0.5,
+   "next_image_s": 0.42
+  }
+ ],
+ "startup_records": [
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 282.4,
+   "encoders_ms": 2769.5,
+   "service_ms": 2453.2
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 468.9,
+   "encoders_ms": 3237.1,
+   "service_ms": 2427.3
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 372.4,
+   "encoders_ms": 3312.4,
+   "service_ms": 2326.3
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 363.4,
+   "encoders_ms": 3275.1,
+   "service_ms": 2488.0
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 395.8,
+   "encoders_ms": 3359.3,
+   "service_ms": 2472.7
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 354.5,
+   "encoders_ms": 3147.4,
+   "service_ms": 2333.7
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 350.3,
+   "encoders_ms": 3200.3,
+   "service_ms": 2306.1
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 363.2,
+   "encoders_ms": 3881.0,
+   "service_ms": 2335.5
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 368.6,
+   "encoders_ms": 3231.0,
+   "service_ms": 2334.3
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 370.9,
+   "encoders_ms": 3504.1,
+   "service_ms": 2447.2
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 278.0,
+   "encoders_ms": 2797.3,
+   "service_ms": 2554.3
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 354.3,
+   "encoders_ms": 3227.8,
+   "service_ms": 2394.4
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 385.5,
+   "encoders_ms": 3254.9,
+   "service_ms": 2511.9
+  },
+  {
+   "event": "startup",
+   "shards": 2,
+   "wake_ms": 351.8,
+   "encoders_ms": 3370.8,
+   "service_ms": 2389.3
+  }
+ ],
+ "readyz_s_median": 8.7,
+ "readyz_s_max": 9.28,
+ "readyz_s_min": 7.68,
+ "first_search_s_median": 8.81,
+ "first_search_s_max": 9.25,
+ "first_search_s_min": 7.69,
+ "search_s_median": 0.25,
+ "search_s_max": 0.52,
+ "search_s_min": 0.24,
+ "image_first_s_median": 9.25,
+ "image_first_s_range": [
+  8.79,
+  9.7
+ ],
+ "image_after_text_s_range": [
+  0.5,
+  0.67
+ ],
+ "startup_wake_ms_median": 363.3,
+ "startup_encoders_ms_median": 3246.0,
+ "startup_service_ms_median": 2410.9
+}
