@@ -802,6 +802,24 @@ router's cold starts on 15 December, with the logs' timestamps:
   each view refreshes the copy in the background, which also starts the function. The page
   says the service is starting if its first call takes more than 1.5 s, so the start overlaps
   with typing the first search.
+- **Measured after the fix** ([`eval/aws/cold-start-4f7c8c5.json`](eval/aws/cold-start-4f7c8c5.json),
+  `scripts/cold_start_bench.py`). Fresh starts were forced the same way as the earlier
+  sharded measurement: new environments for the router and both shards, timed to the first
+  `/readyz`. A second set of fresh starts was timed with a search as the very first request:
+
+  | Fresh start (8 each) | Median | Slowest |
+  |---|---|---|
+  | Before: shards woken after the model (`7a34b7f`, earlier day) | 12.95 s | 30.0 s |
+  | **After: shards woken first**, to `/readyz` | **9.4 s** | **11.2 s** |
+  | After, a search as the first request | 8.9 s | 11.4 s |
+  | The page, from Cloudflare's cache | 0.11-0.18 s | |
+
+  The router's start-up records give the stages on Lambda: waking the shards 0.36 s
+  (median), the two ONNX graphs 4.4 s (3.8-6.4 s), and metadata and the colour, category
+  and label indexes 1.7 s. The shards now start within the router's own start-up. The two
+  sets were measured on different days, and each forced start finds the image already
+  cached on Lambda's hosts. A start after a long idle, when Lambda fetches the image again,
+  is slower (the 37-40 s above), and these runs cannot force that.
 - **Tried and dropped:** loading the two ONNX graphs in parallel took 1.5 s on this PC,
   against 0.8 s one after the other (creating a session is CPU-bound once the files are
   cached). Optimising the graphs ahead of time would save about 0.25 s. Neither was kept.
