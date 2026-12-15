@@ -264,3 +264,35 @@ def test_split_command(corpus: Corpus, capsys: pytest.CaptureFixture[str]) -> No
     assert services[0].indexes["fake-text"].params["sq8"] is True
     sharded = router(corpus, [s.handle for s in services])
     assert sharded.search_by_text("yellow", k=1).hits[0].record.filename == "yellow.jpg"
+
+
+def test_cold_start_wakes_the_shards_before_loading_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cold router used to load its model and only then reach the shards, so a cold start
+    paid for both in turn. The shards must be called before the encoders are built."""
+    import threading
+
+    import apps.api.main as api
+
+    events: list[str] = []
+    called = threading.Event()
+
+    def transport(request: dict[str, Any]) -> dict[str, Any]:
+        events.append(f"shard {request['op']}")
+        called.set()
+        return {}
+
+    def encoders(_: Settings) -> Any:
+        assert called.wait(5), "no shard was woken before the model loaded"
+        events.append("encoders")
+        raise RuntimeError("stop here")  # the rest of start-up is not under test
+
+    def transports(targets: list[str], timeout: float) -> list[Any]:
+        return [transport]
+
+    monkeypatch.setattr(api, "make_transports", transports)
+    monkeypatch.setattr(api, "make_encoders", encoders)
+    with pytest.raises(RuntimeError, match="stop here"):
+        api.default_service_factory(Settings(shards=["lambda:x"]))
+    assert events == ["shard info", "encoders"]

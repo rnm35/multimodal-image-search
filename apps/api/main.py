@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import threading
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -47,7 +48,7 @@ from imgsearch.search import (
     SearchService,
     UnknownColourError,
 )
-from imgsearch.shards import ShardError, ShardService, make_transports
+from imgsearch.shards import ShardError, ShardService, Transport, make_transports
 from imgsearch.understand import QueryUnderstander
 
 
@@ -302,19 +303,52 @@ class Ready(BaseModel):
     shards: list[dict[str, Any]] | None = None
 
 
+def wake_shards(transports: Sequence[Transport]) -> None:
+    """Start cold shards loading now, in the background, so that they load alongside this
+    service's model instead of after it (a cold start would otherwise pay for both)."""
+
+    def ping(transport: Transport) -> None:
+        try:
+            transport({"op": "info"})
+        except Exception:
+            log.warning("a shard did not answer its wake-up call", exc_info=True)
+
+    for transport in transports:
+        threading.Thread(target=ping, args=(transport,), daemon=True).start()
+
+
 def default_service_factory(settings: Settings) -> SearchService:
+    started = time.perf_counter()
+    transports = make_transports(settings.shards, settings.shard_timeout_seconds)
+    wake_shards(transports)
+    woken = time.perf_counter()
     image_encoder, text_encoder = make_encoders(settings)
-    return SearchService(
+    loaded = time.perf_counter()
+    service = SearchService(
         CorpusPaths(settings.data_dir),
         image_encoder,
         text_encoder,
         live=settings.index_poll_seconds > 0,
-        shards=make_transports(settings.shards, settings.shard_timeout_seconds) or None,
+        shards=transports or None,
     )
+    done = time.perf_counter()
+    log.info(
+        json.dumps(
+            {
+                "event": "startup",
+                "shards": len(transports),
+                "wake_ms": round((woken - started) * 1000, 1),
+                "encoders_ms": round((loaded - woken) * 1000, 1),
+                "service_ms": round((done - loaded) * 1000, 1),
+            }
+        )
+    )
+    return service
 
 
-def _wake_shards(service: SearchService) -> None:
-    """Start cold shards loading while this service loads its model, not after."""
+def _check_shards(service: SearchService) -> None:
+    """Check the shards hold what the manifest says (they were woken before the model
+    loaded, so by now they are usually ready)."""
     try:
         service.check_shards()
     except Exception:
@@ -411,7 +445,7 @@ def create_app(
         app.state.service = service_factory(settings)
         log.info("loaded %d images", len(app.state.service))
         if app.state.service.sharded:
-            threading.Thread(target=_wake_shards, args=(app.state.service,), daemon=True).start()
+            threading.Thread(target=_check_shards, args=(app.state.service,), daemon=True).start()
         watcher = None
         if settings.index_poll_seconds > 0:
             watcher = asyncio.create_task(

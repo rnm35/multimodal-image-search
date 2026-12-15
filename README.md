@@ -1,20 +1,42 @@
 # Multimodal Image Search
 
 **Live:** [imagesearch.manrajsandhu.dev](https://imagesearch.manrajsandhu.dev), searching
-1,000,000 Open Images photos. The first search after a quiet spell waits for Lambda to
+about a million Open Images photos (990,432). The first search after a quiet spell waits for Lambda to
 start, which can take up to about 40 seconds.
 
 Search a photo collection by example image, by natural-language description, by dominant
-colour or by category, or browse it page by page. One SigLIP 2 ViT-B/16 model embeds both images and text, so both kinds of
-search share one FAISS inner-product index with stable ids: exact, or an HNSW graph for large
-collections. Colour filters are applied inside the index search, not after it. Images can be
-added and removed while the service runs; it switches to each new index version without a
-restart.
+colour or by category, or browse it page by page. One SigLIP 2 ViT-B/16 model embeds both
+images and text, so both kinds of search share one FAISS index with stable ids. Colour and
+category filters are applied inside the index search, not after it, and images can be added
+or removed while the service runs.
 
-This is a rebuild of my MSc project (the original is kept at the git tag `msc-final`).
-The rebuild is going in phases: Phase 1 (this state) fixes correctness and security and
-adds tests. Later phases add measured retrieval evaluation, approximate indexes, a React
-front end and an AWS deployment.
+This is a rebuild of my MSc project (the original is kept at the git tag `msc-final`). Every
+number below is measured, and the scripts and raw results are in the repository:
+
+- **A million photos on AWS Lambda** (990,432 after removing unsafe images and duplicates). An 8-bit HNSW index is split across two shard
+  functions behind a router, all in Terraform. Recall@10 against exact search is 0.972, and
+  a warm search takes 24-28 ms on the server. The median fresh start is 13 s and the slowest
+  measured 30 s.
+- **Approximate indexes compared** at 200k, 500k and 1M images: exact, HNSW, IVF and
+  IVF-PQ. At 1M, HNSW is about 175 times faster than exact search for 1.3 points of recall.
+- **Hybrid search.** Fusing BM25 over the photos' Open Images labels with the vectors lifts
+  recall@10 by 1.2 points on 5,010 held-out queries.
+- **Query understanding with Claude.** Haiku rewrites vague queries and turns "not" into
+  exclusions: nDCG@10 rises from 0.908 to 0.928 on 240 judged queries, at $0.03 per 1,000
+  rewrites. A daily spend cap, structured logs and a prompt regression check make it safe to
+  run live.
+- **A conversational search agent.** Claude refines results over several turns through three
+  read-only tools. On 30 scripted tasks it reaches P@10 0.83, against 0.65 for the best
+  search without an agent, at $0.0005 a task.
+- **Questions about the collection (multimodal RAG).** Answers are read from the retrieved
+  photos, and each claim cites the photos that show it. It answered all 40 answerable
+  questions and refused all 10 unanswerable ones, and 4% of citations were judged wrong.
+- **Prompt-injection suites** for the rewriter, the agent and the Q&A, re-checked in CI.
+- **LangChain and LlamaIndex retrievers** over the HTTP API.
+
+Still to come: serving performance, starting with the cold start (Phase 6); a React
+interface with the agent and Q&A (Phase 7); and CI/CD, security and the full deployment
+(Phase 8).
 
 ## Quick start
 
@@ -756,6 +778,33 @@ come straight from CloudFront.
 
 The Worker was tested with Node against the live function before deployment (page, search,
 image upload, redirects), and again through the domain.
+
+**Cold starts.** Most visitors to the live link arrive cold. Lambda's own REPORT lines for the
+router's cold starts on 15 December, with the logs' timestamps:
+
+| Cold start | Init phase | First request | Total | App start-up | Shards' init |
+|---|---|---|---|---|---|
+| After a long idle | 9.9 s | 29.7 s | 39.6 s | 17 s | 9.8 s, after the router |
+| 34 minutes later | 9.9 s | 26.8 s | 36.7 s | 17 s | 9.8 s, after the router |
+| Same day, later | 8.9 s | 4.8 s | 13.7 s | 7 s | 3.1-3.6 s, after the router |
+
+- Lambda ends the init phase at 10 s. The app's start-up is the time from "Started server" to
+  "loaded 990432 images", and it continues into the first request.
+- On this PC the same start-up (imports, both ONNX graphs, metadata, colour, category and
+  label indexes) takes about 5 s, and the two graphs load in 0.75 s. On Lambda the time
+  goes into reading about 0.9 GB of model weights cold from the container image, which Lambda
+  fetches lazily. That is why starts after a long idle are slowest.
+- **A bug made it worse.** The router meant to wake the shards while it loaded its model, but
+  it woke them only after loading. Their own init, up to 9.8 s, was added on top instead of
+  overlapping. The shards are now called before the model loads, and a test checks the
+  order.
+- **The page no longer waits.** The Cloudflare Worker serves the page from its cache, and
+  each view refreshes the copy in the background, which also starts the function. The page
+  says the service is starting if its first call takes more than 1.5 s, so the start overlaps
+  with typing the first search.
+- **Tried and dropped:** loading the two ONNX graphs in parallel took 1.5 s on this PC,
+  against 0.8 s one after the other (creating a session is CPU-bound once the files are
+  cached). Optimising the graphs ahead of time would save about 0.25 s. Neither was kept.
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
 the 200k corpus baked into the image, and serves thumbnails from S3 through CloudFront. Each

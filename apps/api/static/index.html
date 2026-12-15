@@ -66,9 +66,16 @@
 const COLOURS = ["red","orange","yellow","green","cyan","blue","purple","pink","brown","black","grey","white"];
 const $ = (id) => document.getElementById(id);
 for (const c of COLOURS) $("colour").add(new Option(c, c));
+// The categories request is also the wake-up call: after a quiet spell the search service
+// starts cold (10-30 s), and starting it now overlaps that with typing the first search.
+const STARTING = "Starting the search service; after a quiet spell this takes up to 30 s…";
+const waking = setTimeout(() => { if (!$("status").textContent) $("status").textContent = STARTING; }, 1500);
 fetch("/api/v1/categories").then((r) => r.json()).then((body) => {
   for (const c of body.categories ?? []) $("category").add(new Option(c.name, c.name));
-}).catch(() => {});
+}).catch(() => {}).finally(() => {
+  clearTimeout(waking);
+  if ($("status").textContent === STARTING) $("status").textContent = "Ready.";
+});
 const filters = () => {
   const f = {};
   if ($("colour").value) f.colour = $("colour").value;
