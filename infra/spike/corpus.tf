@@ -82,7 +82,8 @@ resource "aws_cloudfront_distribution" "thumbs" {
   viewer_certificate { cloudfront_default_certificate = true }
 }
 
-# CloudFront may read thumbs/ and nothing else; nobody else may read anything.
+# CloudFront (both distributions) may read thumbs/ and nothing else; nobody else may read
+# anything.
 data "aws_iam_policy_document" "corpus" {
   statement {
     sid       = "CloudFrontReadsThumbnails"
@@ -95,7 +96,7 @@ data "aws_iam_policy_document" "corpus" {
     condition {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.thumbs.arn]
+      values   = concat([aws_cloudfront_distribution.thumbs.arn], aws_cloudfront_distribution.site[*].arn)
     }
   }
   statement {

@@ -1,5 +1,9 @@
 # Multimodal Image Search
 
+**Live:** [imagesearch.manrajsandhu.dev](https://imagesearch.manrajsandhu.dev), searching
+1,000,000 Open Images photos. The first search after a quiet spell waits for Lambda to
+start, which can take up to about 40 seconds.
+
 Search a photo collection by example image, by natural-language description, by dominant
 colour or by category, or browse it page by page. One SigLIP 2 ViT-B/16 model embeds both images and text, so both kinds of
 search share one FAISS inner-product index with stable ids: exact, or an HNSW graph for large
@@ -736,6 +740,22 @@ retrievers are the other direction: they let a framework user call this search e
 knowing its API.
 
 ## On AWS Lambda
+
+**The domain.** `imagesearch.manrajsandhu.dev` is served by a Cloudflare Worker
+([`infra/cloudflare/worker.js`](infra/cloudflare/worker.js)) that forwards every request to
+the API's Lambda Function URL. Cloudflare holds the domain's certificate; thumbnails still
+come straight from CloudFront.
+
+- A Function URL cannot take a custom domain, so something has to front it.
+- CloudFront with an ACM certificate is written ([`infra/spike/domain.tf`](infra/spike/domain.tf))
+  but cannot be used: the AWS Free plan denies KMS in us-east-1, where CloudFront
+  certificates must live.
+- A proxied Cloudflare record will not do either, because the Function URL routes on its own
+  host name and rewriting Host is an Enterprise-only Cloudflare feature. A Worker's `fetch`
+  sets Host from the URL it calls, so it works on the free plan.
+
+The Worker was tested with Node against the live function before deployment (page, search,
+image upload, redirects), and again through the domain.
 
 The test deployment (`infra/spike`) runs the API container on Lambda (3 GB, Stockholm) with
 the 200k corpus baked into the image, and serves thumbnails from S3 through CloudFront. Each
