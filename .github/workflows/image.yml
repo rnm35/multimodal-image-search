@@ -1,7 +1,7 @@
 name: image
 
-# Manual only: builds the API image (no corpus), or the caption image, and keeps it for a
-# day as a tarball.
+# Manual only: builds the API image (no corpus), or the caption image, for x86 or ARM
+# (Graviton), and keeps it for a day as a tarball.
 on:
   workflow_dispatch:
     inputs:
@@ -10,13 +10,19 @@ on:
         type: choice
         options: [api, caption]
         default: api
+      arch:
+        description: "amd64 (x86_64 Lambda) or arm64 (Graviton Lambda)"
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    # Native runners for each architecture: no emulation, and the ONNX export runs as fast.
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -27,14 +33,15 @@ jobs:
           file: docker/api.Dockerfile
           target: ${{ inputs.target }}
           provenance: false # Lambda rejects multi-manifest image indexes
+          platforms: linux/${{ inputs.arch }}
           tags: imgsearch-${{ inputs.target }}:${{ github.sha }}
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ inputs.target }}-${{ inputs.arch }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.target }}-${{ inputs.arch }}
       - run: gzip -1 "$RUNNER_TEMP/image.tar"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.target }}-image
+          name: ${{ inputs.target }}-image${{ inputs.arch == 'arm64' && '-arm64' || '' }}
           path: ${{ runner.temp }}/image.tar.gz
           retention-days: 1
           compression-level: 0

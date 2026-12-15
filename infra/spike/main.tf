@@ -36,6 +36,16 @@ variable "reserved_concurrency" {
   default = 2
 }
 
+variable "architecture" {
+  type        = string
+  default     = "x86_64"
+  description = "CPU of the API and shard functions: x86_64, or arm64 (Graviton, about 20% cheaper per GB-second). The image must be built for it (image workflow, arch input)."
+  validation {
+    condition     = contains(["x86_64", "arm64"], var.architecture)
+    error_message = "architecture must be x86_64 or arm64."
+  }
+}
+
 variable "shards" {
   description = "Split the index across this many shard functions (0: the API holds it). The image must hold shards.json and shards/ (imgsearch index split)."
   type        = number
@@ -106,7 +116,7 @@ resource "aws_lambda_function" "api" {
   role          = aws_iam_role.exec.arn
   package_type  = "Image"
   image_uri     = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
-  architectures = ["x86_64"]
+  architectures = [var.architecture]
   memory_size   = var.memory_mb
   timeout       = 120
   environment {
@@ -188,7 +198,7 @@ resource "aws_lambda_function" "shard" {
   role          = aws_iam_role.shard[0].arn
   package_type  = "Image"
   image_uri     = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
-  architectures = ["x86_64"]
+  architectures = [var.architecture]
   memory_size   = var.shard_memory_mb
   timeout       = 120
   environment {
