@@ -1,0 +1,83 @@
+{
+  "sampled_pairs": 12,
+  "full_set_pairs": 5536,
+  "claude-haiku-5-5": {
+    "input_tokens_mean": 1538,
+    "input_tokens_range": [
+      1497,
+      1633
+    ],
+    "rubric_tokens": 1029,
+    "assumed_output_tokens": 60,
+    "usd_per_1k_pairs": [
+      0.046,
+      0.092
+    ],
+    "usd_pilot": [
+      0.01,
+      0.03
+    ],
+    "usd_full_set": [
+      0.25,
+      0.51
+    ],
+    "usd_full_set_plus_30pct": [
+      0.33,
+      0.66
+    ]
+  },
+  "claude-sonnet-5-5": {
+    "input_tokens_mean": 1538,
+    "input_tokens_range": [
+      1497,
+      1633
+    ],
+    "rubric_tokens": 1029,
+    "assumed_output_tokens": 60,
+    "usd_per_1k_pairs": [
+      0.86,
+      1.838
+    ],
+    "usd_pilot": [
+      0.26,
+      0.55
+    ],
+    "usd_full_set": [
+      4.76,
+      10.17
+    ],
+    "usd_full_set_plus_30pct": [
+      6.19,
+      13.23
+    ]
+  },
+  "claude-opus-5-5": {
+    "input_tokens_mean": 1539,
+    "input_tokens_range": [
+      1498,
+      1634
+    ],
+    "rubric_tokens": 1029,
+    "assumed_output_tokens": 260,
+    "usd_per_1k_pairs": [
+      3.723,
+      5.678
+    ],
+    "usd_pilot": [
+      1.12,
+      1.7
+    ],
+    "usd_full_set": [
+      20.61,
+      31.43
+    ],
+    "usd_full_set_plus_30pct": [
+      26.79,
+      40.86
+    ]
+  },
+  "usd_pilot_all_three": [
+    1.39,
+    2.28
+  ]
+}

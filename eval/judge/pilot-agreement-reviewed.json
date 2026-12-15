@@ -1,0 +1,284 @@
+{
+  "hand_grades": {
+    "0": 6,
+    "1": 47,
+    "2": 247
+  },
+  "hand_graded_pairs": 300,
+  "haiku": {
+    "all": {
+      "pairs": 300,
+      "exact": 0.933,
+      "kappa": 0.787,
+      "kappa_weighted": 0.849,
+      "kappa_weighted_95ci": [
+        0.78,
+        0.907
+      ],
+      "kappa_strict": 0.846,
+      "kappa_lenient": 0.615,
+      "mean_grade_diff": -0.033,
+      "confusion_human_rows": [
+        [
+          5,
+          1,
+          0
+        ],
+        [
+          5,
+          38,
+          4
+        ],
+        [
+          0,
+          10,
+          237
+        ]
+      ]
+    },
+    "vague": {
+      "pairs": 150,
+      "exact": 0.913,
+      "kappa": 0.753,
+      "kappa_weighted": 0.798,
+      "kappa_weighted_95ci": [
+        0.68,
+        0.887
+      ],
+      "kappa_strict": 0.806,
+      "kappa_lenient": 0.39,
+      "mean_grade_diff": -0.047,
+      "confusion_human_rows": [
+        [
+          1,
+          1,
+          0
+        ],
+        [
+          2,
+          24,
+          2
+        ],
+        [
+          0,
+          8,
+          112
+        ]
+      ]
+    },
+    "specific": {
+      "pairs": 150,
+      "exact": 0.953,
+      "kappa": 0.826,
+      "kappa_weighted": 0.897,
+      "kappa_weighted_95ci": [
+        0.809,
+        0.961
+      ],
+      "kappa_strict": 0.897,
+      "kappa_lenient": 0.718,
+      "mean_grade_diff": -0.02,
+      "confusion_human_rows": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          3,
+          14,
+          2
+        ],
+        [
+          0,
+          2,
+          125
+        ]
+      ]
+    }
+  },
+  "sonnet": {
+    "all": {
+      "pairs": 300,
+      "exact": 0.957,
+      "kappa": 0.861,
+      "kappa_weighted": 0.894,
+      "kappa_weighted_95ci": [
+        0.825,
+        0.949
+      ],
+      "kappa_strict": 0.858,
+      "kappa_lenient": 1.0,
+      "mean_grade_diff": -0.023,
+      "confusion_human_rows": [
+        [
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          44,
+          3
+        ],
+        [
+          0,
+          10,
+          237
+        ]
+      ]
+    },
+    "vague": {
+      "pairs": 150,
+      "exact": 0.953,
+      "kappa": 0.865,
+      "kappa_weighted": 0.886,
+      "kappa_weighted_95ci": [
+        0.787,
+        0.962
+      ],
+      "kappa_strict": 0.863,
+      "kappa_lenient": 1.0,
+      "mean_grade_diff": -0.033,
+      "confusion_human_rows": [
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          27,
+          1
+        ],
+        [
+          0,
+          6,
+          114
+        ]
+      ]
+    },
+    "specific": {
+      "pairs": 150,
+      "exact": 0.96,
+      "kappa": 0.855,
+      "kappa_weighted": 0.903,
+      "kappa_weighted_95ci": [
+        0.787,
+        0.972
+      ],
+      "kappa_strict": 0.851,
+      "kappa_lenient": 1.0,
+      "mean_grade_diff": -0.013,
+      "confusion_human_rows": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          17,
+          2
+        ],
+        [
+          0,
+          4,
+          123
+        ]
+      ]
+    }
+  },
+  "opus": {
+    "all": {
+      "pairs": 300,
+      "exact": 0.957,
+      "kappa": 0.853,
+      "kappa_weighted": 0.89,
+      "kappa_weighted_95ci": [
+        0.822,
+        0.942
+      ],
+      "kappa_strict": 0.873,
+      "kappa_lenient": 0.83,
+      "mean_grade_diff": 0.003,
+      "confusion_human_rows": [
+        [
+          5,
+          1,
+          0
+        ],
+        [
+          1,
+          40,
+          6
+        ],
+        [
+          0,
+          5,
+          242
+        ]
+      ]
+    },
+    "vague": {
+      "pairs": 150,
+      "exact": 0.947,
+      "kappa": 0.84,
+      "kappa_weighted": 0.866,
+      "kappa_weighted_95ci": [
+        0.753,
+        0.95
+      ],
+      "kappa_strict": 0.837,
+      "kappa_lenient": 1.0,
+      "mean_grade_diff": -0.013,
+      "confusion_human_rows": [
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          25,
+          3
+        ],
+        [
+          0,
+          5,
+          115
+        ]
+      ]
+    },
+    "specific": {
+      "pairs": 150,
+      "exact": 0.967,
+      "kappa": 0.868,
+      "kappa_weighted": 0.914,
+      "kappa_weighted_95ci": [
+        0.824,
+        0.98
+      ],
+      "kappa_strict": 0.919,
+      "kappa_lenient": 0.743,
+      "mean_grade_diff": 0.02,
+      "confusion_human_rows": [
+        [
+          3,
+          1,
+          0
+        ],
+        [
+          1,
+          15,
+          3
+        ],
+        [
+          0,
+          0,
+          127
+        ]
+      ]
+    }
+  }
+}

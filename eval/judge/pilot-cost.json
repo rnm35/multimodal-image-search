@@ -1,0 +1,45 @@
+{
+  "haiku": {
+    "requests": 300,
+    "graded": 300,
+    "failed": 0,
+    "grades": {
+      "0": 10,
+      "1": 49,
+      "2": 241
+    },
+    "output_tokens_mean": 55.3,
+    "cache_read_share": 0.997,
+    "usd": 0.0103,
+    "usd_per_1k_pairs": 0.034
+  },
+  "sonnet": {
+    "requests": 300,
+    "graded": 300,
+    "failed": 0,
+    "grades": {
+      "0": 6,
+      "1": 54,
+      "2": 240
+    },
+    "output_tokens_mean": 63.6,
+    "cache_read_share": 0.997,
+    "usd": 0.2005,
+    "usd_per_1k_pairs": 0.668
+  },
+  "opus": {
+    "requests": 300,
+    "graded": 300,
+    "failed": 0,
+    "grades": {
+      "0": 6,
+      "1": 46,
+      "2": 248
+    },
+    "output_tokens_mean": 54.5,
+    "cache_read_share": 0.997,
+    "usd": 0.3737,
+    "usd_per_1k_pairs": 1.246
+  },
+  "usd_total": 0.5845
+}

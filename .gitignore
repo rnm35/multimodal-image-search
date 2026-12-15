@@ -29,3 +29,7 @@ tfplan
 Thumbs.db
 ~WRL*.tmp
 .env
+
+# Local pages for grading by hand (they point at local photos) and batch ids
+eval/judge/*.html
+eval/judge/*-batch.json

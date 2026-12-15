@@ -10,7 +10,7 @@ the reference code is what makes the numbers comparable with published results.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Literal
 
 Protocol = Literal["easy", "medium", "hard"]
@@ -103,4 +103,13 @@ def ndcg_at_k(ranked: Sequence[int], relevant: Collection[int], k: int) -> float
     """Binary-relevance nDCG@k."""
     dcg = sum(1.0 / math.log2(i + 2) for i, item in enumerate(ranked[:k]) if item in relevant)
     ideal = sum(1.0 / math.log2(i + 2) for i in range(min(len(relevant), k)))
+    return dcg / ideal if ideal else math.nan
+
+
+def graded_ndcg_at_k(ranked: Sequence[int], grades: Mapping[int, int], k: int) -> float:
+    """nDCG@k with graded relevance, the grade as gain (linear, not 2^grade - 1). Items
+    without a grade count as 0; the ideal ranking is the k best grades given."""
+    dcg = sum(grades.get(item, 0) / math.log2(i + 2) for i, item in enumerate(ranked[:k]))
+    best = sorted(grades.values(), reverse=True)[:k]
+    ideal = sum(g / math.log2(i + 2) for i, g in enumerate(best))
     return dcg / ideal if ideal else math.nan
