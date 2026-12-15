@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -212,3 +214,28 @@ def test_thumbnails_can_come_from_a_cdn(corpus: Corpus) -> None:
         assert all(h["thumbnail_url"] == f"https://cdn.example/thumbs/{h['id']}.webp" for h in hits)
         one = c.get(f"/api/v1/images/{hits[0]['id']}").json()
         assert one["thumbnail_url"].startswith("https://cdn.example/thumbs/")
+
+
+def _request_records(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    records = [json.loads(r.getMessage()) for r in caplog.records if r.name == "imgsearch.api"]
+    return [r for r in records if r.get("event") == "request"]
+
+
+def test_each_api_request_logs_its_stage_timings(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One JSON line per API request with the stage timings, for p50/p99 per stage from
+    the logs; it holds neither the query nor the upload."""
+    caplog.set_level(logging.INFO, logger="imgsearch.api")
+    client.get("/api/v1/search/text", params={"q": "a very secret query", "k": "3"})
+    upload(client, image_bytes(solid("red")), k="3")
+    client.get("/api/v1/search/text", params={"q": ""})  # invalid: logged, no stages
+    client.get("/healthz")  # not an API request: not logged
+    text, image, invalid = _request_records(caplog)
+    assert (text["method"], text["path"], text["status"]) == ("GET", "/api/v1/search/text", 200)
+    assert set(text["stages"]) == {"encode", "search", "metadata"}
+    assert text["ms"] >= sum(text["stages"].values())
+    assert set(image["stages"]) == {"decode", "encode", "search", "metadata"}
+    assert (invalid["status"], invalid["stages"]) == (422, {})
+    assert all(len(r["id"]) == 32 for r in (text, image, invalid))
+    assert "secret" not in caplog.text

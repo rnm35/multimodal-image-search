@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import logging
 import re
@@ -169,6 +170,24 @@ K = Annotated[int, Query(ge=1, le=MAX_K)]
 Category = Annotated[str, Query(min_length=1, max_length=40, pattern=r"^[a-z]+$")]
 CategoryForm = Annotated[str | None, Form(min_length=1, max_length=40, pattern=r"^[a-z]+$")]
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+# Stage timings of the request being served, for its log record (see `request_id`). The
+# middleware puts a fresh dict here; endpoints add to it through `_note`. A sync endpoint
+# runs in a thread with a copy of the context, which holds the same dict.
+_STAGES: contextvars.ContextVar[dict[str, float] | None] = contextvars.ContextVar(
+    "stages", default=None
+)
+
+
+def _note(timings: dict[str, float]) -> None:
+    """Add stage timings (ms) to the current request's log record."""
+    stages = _STAGES.get()
+    if stages is not None:
+        stages.update(timings)
+
+
+def _ms_since(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 3)
 
 
 class ErrorBody(BaseModel):
@@ -403,6 +422,7 @@ def _to_response(
     ids = [h.id for h in result.hits]
     categories = service.categories_of(ids)
     labels = service.labels_of(ids)
+    _note(result.timings_ms)
     return SearchResponse(
         results=[
             Hit(
@@ -490,8 +510,30 @@ def create_app(
         incoming = request.headers.get("x-request-id", "")
         rid = incoming if _REQUEST_ID.match(incoming) else uuid.uuid4().hex
         request.state.request_id = rid
-        response = await call_next(request)
+        stages: dict[str, float] = {}
+        token = _STAGES.set(stages)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            _STAGES.reset(token)
         response.headers["x-request-id"] = rid
+        if request.url.path.startswith("/api/"):
+            # One JSON line per API request: the path and timings, never the query or
+            # the upload, so the logs hold no search text.
+            log.info(
+                json.dumps(
+                    {
+                        "event": "request",
+                        "id": rid,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "status": response.status_code,
+                        "ms": _ms_since(started),
+                        "stages": stages,
+                    }
+                )
+            )
         return response
 
     @app.exception_handler(StarletteHTTPException)
@@ -605,6 +647,7 @@ def create_app(
         )
         response = _to_response(result, svc, thumbs)
         response.timings_ms = {"understand": round(u.latency_ms, 3), **response.timings_ms}
+        _note({"understand": round(u.latency_ms, 3)})
         summary = u.summary()
         summary.pop("usage")
         response.understanding = UnderstandingInfo(**summary)
@@ -693,6 +736,7 @@ def create_app(
         with each claim citing the photos that show it."""
         svc = service(request)
         answer = qa_for(svc).ask(q)
+        _note({f"ask_{k}": round(v, 3) for k, v in answer.latency_ms.items()})
         response = _to_response(SearchResult(hits=answer.hits), svc, thumbs)
         return AskResponse(
             answer=answer.answer,
@@ -717,6 +761,7 @@ def create_app(
         svc = service(request)
         turns = [Turn(role=m.role, content=m.content, results=m.results) for m in body.messages]
         answer = agent_for(svc).reply(turns)
+        _note({"agent": round(answer.latency_ms, 3)})
         response = _to_response(SearchResult(hits=answer.hits), svc, thumbs)
         return AgentResponse(
             reply=answer.text,
@@ -744,7 +789,9 @@ def create_app(
     ) -> SearchResponse:
         # Read at most one byte past the limit, so an oversized upload is never held whole.
         data = await image.read(settings.max_upload_bytes + 1)
+        started = time.perf_counter()
         decoded = load_image(data, limits)
+        _note({"decode": _ms_since(started)})
         svc = service(request)
         result = svc.search_by_image(decoded, k=k, colour=colour, category=category)
         return _to_response(result, svc, thumbs)
@@ -760,7 +807,9 @@ def create_app(
         category: CategoryForm = None,
     ) -> SearchResponse:
         data = await image.read(settings.max_upload_bytes + 1)
+        started = time.perf_counter()
         decoded = load_image(data, limits)
+        _note({"decode": _ms_since(started)})
         svc = service(request)
         result = svc.search_combined(
             decoded, q.strip(), k=k, colour=colour, text_weight=text_weight, category=category
@@ -804,6 +853,7 @@ def create_app(
             raise HTTPException(status_code=503, detail="captioning is unavailable")
         timings = {**reply.get("timings_ms", {})}
         timings["total"] = round((time.perf_counter() - timer) * 1000, 1)
+        _note({f"caption_{k}": v for k, v in timings.items()})
         return CaptionResponse(caption=str(reply["caption"]), timings_ms=timings)
 
     @app.get("/api/v1/search/colour")
