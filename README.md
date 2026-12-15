@@ -849,6 +849,28 @@ router's cold starts on 15 December, with the logs' timestamps:
   against 0.8 s one after the other (creating a session is CPU-bound once the files are
   cached). Optimising the graphs ahead of time would save about 0.25 s. Neither was kept.
 
+**Where a request's time goes.** Every API request logs one JSON line with its path,
+status, total time and stage timings (never the query or the upload), and
+`scripts/request_stats.py` turns those lines into percentiles per path and stage. A mix of
+100 requests sent one at a time straight to the Function URL, Lambda warm
+([`eval/aws/request-stats-4765e71.json`](eval/aws/request-stats-4765e71.json)):
+
+| Stage (ms, median / p90) | Text search (60) | Image upload (20) |
+|---|---|---|
+| Decode the upload | | 1.1 / 1.3 |
+| Encode (SigLIP 2, ONNX) | 150 / 163 | 460 / 469 |
+| Search, both shards in parallel | 28 / 38 | 26 / 35 |
+| &nbsp;&nbsp;each shard's own search | 3.3 / 3.8 | 2.6 / 2.9 |
+| &nbsp;&nbsp;each shard call, round trip | 23 / 32 | 22 / 26 |
+| Metadata | 2.2 / 2.5 | 2.1 / 2.2 |
+| **Total inside the app** | **187 / 212** | **495 / 516** |
+
+The encoder is most of every search: the vision tower on a 3 GB Lambda takes three times
+the text tower. Searching 990,432 vectors takes each shard about 3 ms; the other ~20 ms of a
+shard call is Lambda's invoke overhead, paid in parallel. Colour and category browsing need
+no model and take 9 ms at the median. With 10-60 requests per path, p99 is close to the
+slowest request, so the table stops at p90.
+
 **Repeated searches from the edge.** The Worker also caches text, colour and category
 searches for a day, keyed on the path and its sorted parameters, so a search someone has
 already made is answered by Cloudflare without reaching Lambda (with `understand=true`, also

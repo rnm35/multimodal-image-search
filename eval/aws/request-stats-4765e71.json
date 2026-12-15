@@ -1,0 +1,164 @@
+{
+ "from": "2026-12-15T21:51Z",
+ "to": "2026-12-15T21:54Z",
+ "requests": 100,
+ "paths": {
+  "GET /api/v1/search/text": {
+   "requests": 60,
+   "errors": 0,
+   "total_ms": {
+    "n": 60,
+    "p50": 186.6,
+    "p90": 211.6,
+    "p99": 446.1
+   },
+   "stages_ms": {
+    "encode": {
+     "n": 60,
+     "p50": 150.0,
+     "p90": 163.3,
+     "p99": 229.6
+    },
+    "metadata": {
+     "n": 60,
+     "p50": 2.2,
+     "p90": 2.5,
+     "p99": 2.8
+    },
+    "search": {
+     "n": 60,
+     "p50": 27.7,
+     "p90": 37.7,
+     "p99": 55.1
+    },
+    "shard0_call": {
+     "n": 60,
+     "p50": 23.7,
+     "p90": 31.8,
+     "p99": 38.5
+    },
+    "shard0_search": {
+     "n": 60,
+     "p50": 3.3,
+     "p90": 3.8,
+     "p99": 6.8
+    },
+    "shard1_call": {
+     "n": 60,
+     "p50": 22.8,
+     "p90": 29.1,
+     "p99": 41.1
+    },
+    "shard1_search": {
+     "n": 60,
+     "p50": 3.3,
+     "p90": 3.7,
+     "p99": 6.7
+    }
+   }
+  },
+  "POST /api/v1/search/image": {
+   "requests": 20,
+   "errors": 0,
+   "total_ms": {
+    "n": 20,
+    "p50": 494.8,
+    "p90": 516.4,
+    "p99": 849.4
+   },
+   "stages_ms": {
+    "decode": {
+     "n": 20,
+     "p50": 1.1,
+     "p90": 1.3,
+     "p99": 362.7
+    },
+    "encode": {
+     "n": 20,
+     "p50": 459.9,
+     "p90": 468.6,
+     "p99": 485.9
+    },
+    "metadata": {
+     "n": 20,
+     "p50": 2.1,
+     "p90": 2.2,
+     "p99": 2.3
+    },
+    "search": {
+     "n": 20,
+     "p50": 26.2,
+     "p90": 34.9,
+     "p99": 46.4
+    },
+    "shard0_call": {
+     "n": 20,
+     "p50": 23.2,
+     "p90": 26.1,
+     "p99": 32.9
+    },
+    "shard0_search": {
+     "n": 20,
+     "p50": 2.6,
+     "p90": 2.9,
+     "p99": 3.1
+    },
+    "shard1_call": {
+     "n": 20,
+     "p50": 22.2,
+     "p90": 25.6,
+     "p99": 44.7
+    },
+    "shard1_search": {
+     "n": 20,
+     "p50": 2.7,
+     "p90": 3.0,
+     "p99": 3.1
+    }
+   }
+  },
+  "GET /api/v1/search/category": {
+   "requests": 10,
+   "errors": 0,
+   "total_ms": {
+    "n": 10,
+    "p50": 9.5,
+    "p90": 98.1,
+    "p99": 357.5
+   },
+   "stages_ms": {
+    "metadata": {
+     "n": 10,
+     "p50": 3.7,
+     "p90": 4.8,
+     "p99": 5.1
+    }
+   }
+  },
+  "GET /api/v1/search/colour": {
+   "requests": 10,
+   "errors": 0,
+   "total_ms": {
+    "n": 10,
+    "p50": 8.8,
+    "p90": 170.3,
+    "p99": 548.1
+   },
+   "stages_ms": {
+    "metadata": {
+     "n": 10,
+     "p50": 3.6,
+     "p90": 3.7,
+     "p99": 4.1
+    }
+   }
+  }
+ },
+ "image": "4765e71-1m-labels (x86_64, router 3008 MB, shards 2048 MB)",
+ "traffic": "One client, one request at a time, straight to the Function URL (no edge cache), after a warm-up excluded by the window: 60 distinct text searches, 20 image uploads (thumbnails of the collection, WebP), 10 colour and 10 category searches, shuffled; all 200.",
+ "notes": [
+  "Percentiles are nearest-rank; with 10-60 requests per path, p99 is close to the slowest request.",
+  "Stages come from the API's own request log records (scripts/request_stats.py); total ms is measured inside the app, so it leaves out Lambda's and the network's share.",
+  "decode p99 362 ms and the colour/category p90-p99 are first-call costs in this environment (decoder and index pages loading); the medians are steady-state."
+ ]
+}

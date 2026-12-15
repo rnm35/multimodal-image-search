@@ -1,7 +1,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 """Latency per endpoint and per stage from the API's request log records on Lambda.
 
-uv run python scripts/request_stats.py --hours 24 [--out eval/aws/request-stats.json]
+uv run python scripts/request_stats.py --hours 24 [--since 2026-12-15T21:50] [--out FILE]
 
 The API logs one JSON line per /api request (`"event": "request"`: path, status, total ms
 and stage timings; never the query). This reads them back from CloudWatch and reports
@@ -12,6 +12,7 @@ or credentials in the environment (see scripts/cold_start_bench.py).
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import math
 import sys
@@ -85,13 +86,19 @@ def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def utc(text: str) -> float:
+    return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hours", type=float, default=24)
+    parser.add_argument("--since", help="UTC start, e.g. 2026-12-15T21:50 (overrides --hours)")
+    parser.add_argument("--until", help="UTC end (default: now)")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    until = time.time()
-    since = until - args.hours * 3600
+    until = utc(args.until) if args.until else time.time()
+    since = utc(args.since) if args.since else until - args.hours * 3600
     rows = records(since, until)
     result = {
         "from": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(since)),
