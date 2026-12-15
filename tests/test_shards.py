@@ -296,3 +296,35 @@ def test_cold_start_wakes_the_shards_before_loading_the_model(
     with pytest.raises(RuntimeError, match="stop here"):
         api.default_service_factory(Settings(shards=["lambda:x"]))
     assert events == ["shard info", "encoders"]
+
+
+def test_start_up_loads_the_rest_of_the_model_in_the_background(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ONNX encoder loads only its text graph at once; start-up must set the image graph
+    loading in the background, once even when one encoder serves both roles."""
+    import apps.api.main as api
+
+    class Encoder:
+        background_loads = 0
+
+        def load_rest_in_background(self) -> None:
+            self.background_loads += 1
+
+    encoder = Encoder()
+
+    def service(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("stop here")  # the rest of start-up is not under test
+
+    def transports(targets: list[str], timeout: float) -> list[Any]:
+        return []
+
+    def encoders(_: Settings) -> tuple[Any, Any]:
+        return encoder, encoder
+
+    monkeypatch.setattr(api, "make_transports", transports)
+    monkeypatch.setattr(api, "make_encoders", encoders)
+    monkeypatch.setattr(api, "SearchService", service)
+    with pytest.raises(RuntimeError, match="stop here"):
+        api.default_service_factory(Settings())
+    assert encoder.background_loads == 1

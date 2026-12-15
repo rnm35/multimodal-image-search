@@ -181,6 +181,10 @@ def test_onnx_export_matches_pytorch(tmp_path: Path) -> None:
         assert text_cos.min() > text_floor
         assert onnx.loaded == ["image", "text"]
         del onnx  # release the memory-mapped weights so Windows can delete tmp_path
+    background = Siglip2OnnxEncoder(small)
+    background.load_rest_in_background().join(60)
+    assert background.loaded == ["image", "text"]
+    del background
 
 
 def test_blip_onnx_captions_match_pytorch(tmp_path: Path) -> None:

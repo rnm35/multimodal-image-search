@@ -324,6 +324,13 @@ def default_service_factory(settings: Settings) -> SearchService:
     woken = time.perf_counter()
     image_encoder, text_encoder = make_encoders(settings)
     loaded = time.perf_counter()
+    # The ONNX encoder loads the text graph at once and the image graph here, in the
+    # background: a text search need not wait for it, and an image search waits only for
+    # what is left of it.
+    for encoder in {id(e): e for e in (image_encoder, text_encoder)}.values():
+        load_rest = getattr(encoder, "load_rest_in_background", None)
+        if load_rest is not None:
+            load_rest()
     service = SearchService(
         CorpusPaths(settings.data_dir),
         image_encoder,

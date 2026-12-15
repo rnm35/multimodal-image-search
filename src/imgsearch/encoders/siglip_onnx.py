@@ -31,10 +31,13 @@ def preprocess(image: Image.Image) -> npt.NDArray[np.float32]:
 class Siglip2OnnxEncoder:
     """Sessions are safe to call from several threads, so no lock is needed to run them.
 
-    Graphs in `preload` load at once; the others on first use. The default loads only the
-    text graph: most of a cold start on Lambda is reading model weights from a container
-    image fetched lazily, and the first request after one is almost always a text search,
-    so the image graph (0.37 GB of the 0.91 GB) waits until an image search needs it."""
+    Graphs in `preload` load at once; the others on first use, or on a background thread
+    after `load_rest_in_background`. The default loads only the text graph: most of a cold
+    start on Lambda is reading model weights from a lazily fetched container image, and a
+    text search need not wait for the image graph (0.37 of the 0.91 GB). The API loads the
+    image graph in the background as soon as it starts (measured: loading it only when an
+    image search came made that search wait 12-14 s on a fresh start).
+    """
 
     def __init__(
         self,
@@ -63,6 +66,18 @@ class Siglip2OnnxEncoder:
         # Both towers project into the same space, so either graph gives the dimension.
         kind = next(iter(self._sessions), "text")
         self.dim = int(self._session(kind).get_outputs()[0].shape[-1])
+
+    def load_rest_in_background(self) -> threading.Thread:
+        """Load the graphs not loaded yet on a background thread. A call that needs one
+        meanwhile waits for it (the lock) rather than loading it twice."""
+
+        def load() -> None:
+            for kind in self._paths:
+                self._session(kind)
+
+        thread = threading.Thread(target=load, name="load-graphs", daemon=True)
+        thread.start()
+        return thread
 
     @property
     def loaded(self) -> list[str]:
