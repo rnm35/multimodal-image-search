@@ -326,6 +326,66 @@ understates every method alike, so the absolute numbers are low; the differences
   (3.3 ms for the dachshund, 30 ms for a full narrative), and hybrid added 5-32 ms end to end
   to a text search that takes about 380 ms from the UK. The label index adds 202 MB to the
   router's image; the first load after deploying it took 61 s, as before (62-69 s).
+- On short everyday queries it does not help (next section): labels name the subject but not
+  the details, so "a red umbrella in the rain" pulls in black umbrellas. The web page leaves
+  "match labels too" unticked; it is worth ticking for long, detailed descriptions.
+
+## Judged queries: vague and specific searches
+
+Known-item queries say whether one photo is found; most searches want a page of good results.
+[`eval/queries`](eval/queries) holds 240 queries written before looking at any results: 120
+**vague** ("something cosy for a winter evening", "a cover photo for a cookbook", "i miss the
+sea, show me something like home") and 120 **specific** ("three dogs running on a beach", "a
+cat that is not black", "a grand piano on a stage"), each tagged with what it tests (colour,
+count, negation, relation, fine-grained, conversational, ...). Each method's top 20 is pooled,
+and every pooled photo is graded against a written rubric
+([`rubric.md`](eval/queries/rubric.md): 2 relevant, 1 partly, 0 not) by a vision model
+through the Message Batches API ([`scripts/judge.py`](scripts/judge.py)).
+
+**Choosing the judge.** On 300 pooled pairs (150 vague, 150 specific) three Claude models
+judged and I graded the same pairs by hand on a local page, without seeing their grades. I
+then went through the pairs where any judge disagreed with me, with their reasons shown;
+most changes fixed my own misreadings (a "beach with no people" that had a person on it, an
+excluded black cat graded as partly relevant). Agreement with my grades, Cohen's kappa
+(chance-corrected; 244 of 300 pairs were 2s, so raw agreement flatters):
+
+| Judge | Cost, 300 pairs | Exact agreement, blind / after review | Kappa, blind / after review |
+|---|---|---|---|
+| Claude Haiku 5.5 | $0.010 | 80.7% / 93.3% | 0.40 / 0.79 |
+| Claude Sonnet 5.5 | $0.20 | 82.3% / 95.7% | 0.45 / 0.86 |
+| Claude Opus 5.5 | $0.37 | 82.3% / 95.7% | 0.42 / 0.85 |
+
+The bar, set before the pilot, was kappa 0.6. All three clear it after the review, and the
+judges agree with each other (0.68-0.74) more than with my first pass. Haiku is the cheapest
+that clears it, about 20 times cheaper than Sonnet, so it judges the full set; its weak spot
+is vague queries (kappa 0.75 against Sonnet's 0.87 after review). The first-pass numbers are
+the lower bound: seeing the judges' reasons may have pulled some of my judgement calls toward
+them. All 5,536 pooled pairs cost $0.19 (the rubric was read from the prompt cache on every
+request; 55 output tokens per grade). Files: [`eval/judge`](eval/judge).
+
+**Results** ([`eval/queries/results.json`](eval/queries/results.json),
+`scripts/query_eval.py`). nDCG@10 uses the grade as gain, against the best photos any method
+found; P@10 counts only 2s.
+
+| 1M images, 240 judged queries | nDCG@10 all | vague | specific | P@10 all | vague | specific |
+|---|---|---|---|---|---|---|
+| **Vectors only** | **0.925** | 0.899 | **0.952** | **0.829** | 0.753 | **0.905** |
+| Hybrid, label weight 0.75 | 0.911 | 0.898 | 0.925 | 0.806 | 0.752 | 0.860 |
+| Hybrid, label weight 0.25 | 0.923 | 0.900 | 0.946 | 0.826 | 0.754 | 0.898 |
+| Labels reorder the vector top 100, 0.25 | 0.921 | 0.899 | 0.944 | 0.825 | 0.753 | 0.897 |
+
+- Labels hurt specific queries at every weight (0.75: nDCG -0.027, 95% interval -0.039 to
+  -0.017; worse on 37 queries, better on 14) and leave vague ones alone. The judge's reasons
+  name the cause: a piano, but in a church, for "a grand piano on a stage"; an alley with no
+  laundry for "a narrow alley with laundry hanging overhead". The worst-hit tags are
+  fine-grained (P@10 -0.09) and relation (-0.08).
+- With the Localized Narratives result above, the two evaluations agree on a rule: labels help
+  long descriptions and hurt short precise queries. Search defaults to vectors alone.
+- The weakest queries are conversational ones (P@10 0.45: "i need a picture of what being
+  stressed at work feels like"), where the wording is about the person, not the photo. That
+  is what query understanding is for.
+- Caveats: the grades are a model's, checked on a sample; photos no compared method returned
+  are never judged, so nDCG is relative to the pool, not the whole collection.
 
 ## On AWS Lambda
 
@@ -449,8 +509,8 @@ apps/api/        FastAPI app and a minimal temporary UI
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)
 infra/           Terraform: bootstrap (state, GitHub OIDC) and the deploy spike
-scripts/         benchmarks (approximate indexes) and packaging helpers
-eval/            committed benchmark results
+scripts/         benchmarks, evaluation (hybrid search, LLM relevance judging) and packaging
+eval/            committed benchmark results, the labelled query set and its judgements
 docs/            charts used in this README
 tools/           one-off scripts (reproducing the MSc defects)
 ```
