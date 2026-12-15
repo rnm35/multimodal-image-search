@@ -128,7 +128,7 @@ def main() -> None:
     }
     report["per_query"] = rows
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     short = {k: report[k] for k in ("judge", "unscored", "all", "by_type")}
     sys.stdout.write(json.dumps(short, indent=1) + "\n")
 

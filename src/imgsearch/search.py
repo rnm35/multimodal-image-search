@@ -55,7 +55,11 @@ def combine(image: Vectors, text: Vectors, text_weight: float = DEFAULT_TEXT_WEI
 # weight was chosen on half of 10,000 Localized Narratives queries at 1M images
 # (scripts/hybrid_eval.py, eval/hybrid/train1m.json): 0.75 lifts recall@10 on the other
 # half from 0.174 to 0.187; at 1.0, label matches of filler words ("see", "image") push out
-# good vector results (0.165), and at 1.5 they take over (0.069).
+# good vector results (0.165), and at 1.5 they take over (0.069). On short, everyday queries
+# (the 240 judged queries in eval/queries) labels do not help at any weight: nDCG@10 falls
+# from 0.925 to 0.911 at 0.75 and 0.923 at 0.25, mostly on specific queries, because labels
+# match the subject but not the details ("a red umbrella" finds umbrellas of any colour). So
+# hybrid search is off unless asked for.
 HYBRID_CANDIDATES = 100
 RRF_K = 60
 LABEL_WEIGHT = 0.75

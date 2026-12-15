@@ -150,7 +150,7 @@ def pool(corpus: Path, out: Path) -> None:
         "queries": pooled,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     log(f"{sum(sizes):,} pairs; {statistics.mean(sizes):.1f} photos per query (max {max(sizes)})")
 
 
@@ -202,7 +202,7 @@ def variants(corpus: Path, pool_path: Path, out: Path) -> None:
         entry["pool"] = sorted(pool_ids)
     report["methods"].update({n: f"{m}, label weight {w}" for n, (m, w) in VARIANTS.items()})
     report["pairs"] = sum(len(p["pool"]) for p in report["queries"].values())
-    pool_path.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    pool_path.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     with out.open("w", encoding="utf-8", newline="\n") as f:
         for pair in new_pairs:
             f.write(json.dumps(pair) + "\n")
@@ -310,7 +310,7 @@ def estimate(pilot_path: Path, corpus: Path, large: Path, sample: int = 12) -> N
     total = [sum(report[m]["usd_pilot"][i] for m in PRICES) for i in (0, 1)]
     report["usd_pilot_all_three"] = [round(total[0], 2), round(total[1], 2)]
     out_path = pilot_path.parent / "estimate.json"
-    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     sys.stdout.write(json.dumps(report, indent=2) + "\n")
 
 
@@ -346,7 +346,9 @@ def submit(pairs_path: Path, corpus: Path, large: Path, judges: list[str]) -> No
         batches.append(batch.id)
         log(f"batch {batch.id}: {len(chunk)} requests, status {batch.processing_status}")
     record = {"batches": batches, "judges": sorted(models), "requests": sum(map(len, chunks))}
-    batch_file(pairs_path).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    batch_file(pairs_path).write_text(
+        json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def all_pairs(pool_path: Path, out: Path) -> None:
@@ -442,7 +444,7 @@ def collect(pairs_path: Path, wait: bool = True) -> None:
         }
     report["usd_total"] = round(sum(v["usd"] for v in report.values()), 4)
     cost_path = pairs_path.with_name(pairs_path.stem + "-cost.json")
-    cost_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    cost_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     sys.stdout.write(json.dumps(report, indent=2) + "\n")
 
 
@@ -770,7 +772,7 @@ def agree(pairs_path: Path, hand_path: Path) -> None:
             per[kind] = agreement([hand[k] for k in keys], [judged[tag][k] for k in keys], rng)
         report[tag] = per
     out = pairs_path.with_name(pairs_path.stem + "-agreement.json")
-    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     sys.stdout.write(json.dumps(report, indent=1) + "\n")
 
 

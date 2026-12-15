@@ -1,0 +1,17 @@
+{
+  "haiku": {
+    "requests": 5536,
+    "graded": 5536,
+    "failed": 0,
+    "grades": {
+      "0": 176,
+      "1": 947,
+      "2": 4413
+    },
+    "output_tokens_mean": 55.0,
+    "cache_read_share": 1.0,
+    "usd": 0.1886,
+    "usd_per_1k_pairs": 0.034
+  },
+  "usd_total": 0.1886
+}
