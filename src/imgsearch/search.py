@@ -57,7 +57,7 @@ def combine(image: Vectors, text: Vectors, text_weight: float = DEFAULT_TEXT_WEI
 # half from 0.174 to 0.187; at 1.0, label matches of filler words ("see", "image") push out
 # good vector results (0.165), and at 1.5 they take over (0.069). On short, everyday queries
 # (the 240 judged queries in eval/queries) labels do not help at any weight: nDCG@10 falls
-# from 0.925 to 0.911 at 0.75 and 0.923 at 0.25, mostly on specific queries, because labels
+# from 0.909 to 0.895 at 0.75 and 0.907 at 0.25, mostly on specific queries, because labels
 # match the subject but not the details ("a red umbrella" finds umbrellas of any colour). So
 # hybrid search is off unless asked for.
 HYBRID_CANDIDATES = 100
