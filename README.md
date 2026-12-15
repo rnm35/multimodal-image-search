@@ -450,9 +450,34 @@ an instruction to do so. That searches for text the person typed, which the sear
 anyway; filtering what may be searched for is a separate control (a safety filter on the
 collection), not a job for the rewrite.
 
-`GET /api/v1/search/text?understand=true` uses it when `IMGSEARCH_UNDERSTAND_MODEL` is set
-(and `ANTHROPIC_API_KEY`); without it the API answers 400 `no_understanding`. The live
-deployment does not set it yet.
+**Running it in production.** `GET /api/v1/search/text?understand=true` (or "rewrite with
+Claude" on the page, which then shows what was searched for) uses it when
+`IMGSEARCH_UNDERSTAND_MODEL` is set; otherwise the API answers 400 `no_understanding` and the
+page hides the option. Around the model call:
+
+- **Spend cap** (`imgsearch.budget`): spending is counted per UTC day in micro-dollars, in a
+  DynamoDB item every Lambda instance adds to atomically. Past
+  `IMGSEARCH_UNDERSTAND_DAILY_LIMIT_USD` (default $1, about 30,000 rewrites with Haiku),
+  queries are searched as typed until midnight UTC. If the counter cannot be read, no call is
+  made: an outage costs rewrites, never money.
+- **API key**: read from an SSM SecureString (`IMGSEARCH_ANTHROPIC_KEY_PARAMETER`) that is
+  created by hand, so the key is in neither the image nor the Terraform state; the function's
+  role may read that one parameter. No retries: a failed call falls back at once.
+- **Logs**: one JSON record per text search that asked for it (`"event":
+  "query_understanding"`): source, route, model, prompt version, fallback reason, latency,
+  input, output and cache tokens, and cost. The query and the rewrite are not logged. On
+  Lambda they can be summed with CloudWatch Logs Insights.
+- **Prompt regression check** (`scripts/understand_eval.py regress`): 16 fixed inputs
+  ([`eval/understand/regression-cases.jsonl`](eval/understand/regression-cases.jsonl)) with
+  what each plan must do: keep details, drop "show me", move negations into exclude, leave
+  plain descriptions alone, leak nothing. CI has no API key, so the tests re-check the
+  recorded plans and fail when the prompt's version (a hash of the instructions and schema)
+  differs from the one they were recorded with: a prompt change cannot pass CI until it has
+  been re-run against the model. The injection suite's saved answers are re-checked the same
+  way. First run (Haiku, $0.001): 15 of 16. The miss is "a red car next to a blue car"
+  becoming "a red car parked next to a blue car", against the instruction to leave plain
+  descriptions alone; the router never sends such a query to the model, so it is recorded
+  as a known failure, and any other failing case breaks CI.
 
 ## Re-ranking the top 50 with BLIP
 

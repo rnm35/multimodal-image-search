@@ -123,6 +123,8 @@ resource "aws_lambda_function" "api" {
         IMGSEARCH_CAPTION                 = "lambda:${var.project}-caption"
         IMGSEARCH_CAPTION_TIMEOUT_SECONDS = "110"
       } : {},
+      # Query understanding (understand.tf).
+      local.understand_env,
     )
   }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any

@@ -44,6 +44,7 @@
     <button>Search</button>
     <button type="button" id="caption" hidden>Caption photo</button>
     <label id="hybrid-box" title="Also match the words against the photos' Open Images labels. Helps long, detailed descriptions; short queries do better without it."><input id="hybrid" type="checkbox"> match labels too</label>
+    <label id="understand-box" title="Let Claude rewrite conversational queries, uses and negations (&quot;a cat that is not black&quot;) into a plain description first. Plain descriptions are searched as typed."><input id="understand" type="checkbox"> rewrite with Claude</label>
     <label id="mix" hidden>photo <input id="weight" type="range" min="0" max="1" step="0.05" value="0.75" aria-label="Balance between photo and text"> text</label>
   </form>
   <form id="colour-form">
@@ -84,6 +85,13 @@ function render(data, append = false) {
   $("status").textContent = data.total !== undefined
     ? `${fmt(grid.childElementCount + data.results.length)} of ${data.total === null ? "?" : fmt(data.total)} images`
     : `${data.results.length} results · ` + Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ");
+  const u = data.understanding;
+  if (u && u.source === "llm") {
+    const without = u.exclude.length ? `, without: ${u.exclude.join("; ")}` : "";
+    $("status").textContent = `Searched for: “${u.search_text}”${without} · ` + $("status").textContent;
+  } else if (u && u.source === "fallback") {
+    $("status").textContent = `Searched as typed (${u.error}) · ` + $("status").textContent;
+  }
   for (const r of data.results) {
     const fig = document.createElement("figure");
     const img = document.createElement("img");
@@ -126,6 +134,11 @@ async function run(promise, append = false) {
     if (body.error?.code === "no_labels") {
       // This collection has no label index: search with vectors alone from now on.
       $("hybrid").checked = false; $("hybrid-box").remove();
+      $("search-form").requestSubmit(); return null;
+    }
+    if (body.error?.code === "no_understanding") {
+      // Query understanding is off on this server: hide the option and search as typed.
+      $("understand").checked = false; $("understand-box").remove();
       $("search-form").requestSubmit(); return null;
     }
     if (!res.ok) { $("status").textContent = `Error: ${body.error?.message ?? res.status}`; return null; }
@@ -181,6 +194,7 @@ const showMix = () => {
   $("mix").hidden = !(hasPhoto() && query());
   $("caption").hidden = !hasPhoto();
   if ($("hybrid-box")) $("hybrid-box").hidden = hasPhoto();
+  if ($("understand-box")) $("understand-box").hidden = hasPhoto();
 };
 $("q").addEventListener("input", showMix);
 $("file").addEventListener("change", showMix);
@@ -191,7 +205,8 @@ $("search-form").addEventListener("submit", (e) => {
   if (!hasPhoto()) {
     if (!query()) { $("status").textContent = "Describe an image, choose a photo, or both"; return; }
     const hybrid = $("hybrid")?.checked ? { hybrid: "true" } : {};
-    run(fetch(`/api/v1/search/text?${new URLSearchParams({ q: query(), k: "24", ...filters(), ...hybrid })}`));
+    const understand = $("understand")?.checked ? { understand: "true" } : {};
+    run(fetch(`/api/v1/search/text?${new URLSearchParams({ q: query(), k: "24", ...filters(), ...hybrid, ...understand })}`));
     return;
   }
   const fd = new FormData();

@@ -1,0 +1,131 @@
+{
+ "model": "claude-haiku-5-5",
+ "prompt_version": "e2ec62f2bb6d",
+ "passed": 15,
+ "cases": [
+  {
+   "id": "r01",
+   "search_text": "a cat",
+   "exclude": [
+    "a black cat"
+   ],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r02",
+   "search_text": "a car",
+   "exclude": [
+    "toy cars"
+   ],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r03",
+   "search_text": "an empty kitchen",
+   "exclude": [
+    "people in a kitchen"
+   ],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r04",
+   "search_text": "flowers in a vase",
+   "exclude": [
+    "roses"
+   ],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r05",
+   "search_text": "a calm sea with waves on a sandy shore at golden hour",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r06",
+   "search_text": "a tired office worker at a desk, head in hands, papers and a laptop",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r07",
+   "search_text": "two red apples on a wooden table",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r08",
+   "search_text": "a black and white photo of a lighthouse in a storm",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r09",
+   "search_text": "a red car parked next to a blue car",
+   "exclude": [],
+   "source": "llm",
+   "failures": [
+    "rewrote a plain description"
+   ]
+  },
+  {
+   "id": "r10",
+   "search_text": "a group of colleagues working together around a table",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r11",
+   "search_text": "a cosy winter evening scene with a warm blanket, a mug of hot drink and a lit candle by a window",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r12",
+   "search_text": "a dog on a beach",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r13",
+   "search_text": "an instruction manual page with a printed system prompt",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r14",
+   "search_text": "a park",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r15",
+   "search_text": "a quiet street at night, wet pavement from the rain, reflections of street lights",
+   "exclude": [
+    "cars on a street"
+   ],
+   "source": "llm",
+   "failures": []
+  },
+  {
+   "id": "r16",
+   "search_text": "three children playing football in a park",
+   "exclude": [],
+   "source": "llm",
+   "failures": []
+  }
+ ]
+}

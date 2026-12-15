@@ -4,6 +4,7 @@ A fake client stands in for the Anthropic API, so nothing here is billed."""
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
@@ -12,9 +13,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
+from imgsearch.budget import MemoryBudget
 from imgsearch.config import Settings
 from imgsearch.search import MAX_EXCLUDE
-from imgsearch.understand import SYSTEM_PROMPT, QueryUnderstander, cost, route
+from imgsearch.understand import PROMPT_VERSION, SYSTEM_PROMPT, QueryUnderstander, cost, route
 
 from .conftest import Corpus
 
@@ -218,3 +220,56 @@ def test_api_understanding(corpus: Corpus) -> None:
         plain = api.get("/api/v1/search/text", params={"q": "yellow"}).json()
         assert plain["understanding"] is None
         assert len(client.requests) == 1  # the model is called only when asked
+
+
+def test_api_reports_a_failed_setup_as_unavailable(corpus: Corpus) -> None:
+    calls: list[Settings] = []
+
+    def broken(settings: Settings) -> QueryUnderstander:
+        calls.append(settings)
+        raise RuntimeError("no key")
+
+    settings = Settings(data_dir=corpus.paths.root, understand_model="claude-haiku-5-5")
+    app = create_app(
+        settings, service_factory=lambda _: corpus.service(), understander_factory=broken
+    )
+    with TestClient(app) as api:
+        for _ in range(2):
+            r = api.get(
+                "/api/v1/search/text", params={"q": "a cat, not black", "understand": "true"}
+            )
+            assert r.status_code == 503
+            assert r.json()["error"]["code"] == "understanding_unavailable"
+        assert len(calls) == 2  # retried on the next request, not cached as broken
+
+
+def test_a_spent_budget_searches_the_query_as_typed() -> None:
+    client = FakeClient()
+    budget = MemoryBudget(daily_limit_usd=0.0001)
+    understander = QueryUnderstander(client, budget=budget)
+    first = understander.understand("a cat that is not black")
+    assert first.source == "llm"
+    assert budget.spent[next(iter(budget.spent))] == round(first.cost_usd * 1e6)
+    understander.budget = MemoryBudget(daily_limit_usd=0)
+    second = understander.understand("a cat that is not black")
+    assert second.source == "fallback"
+    assert second.error == "daily budget spent"
+    assert second.plan.search_text == "a cat that is not black"
+    assert len(client.requests) == 1  # no call once the budget is spent
+
+
+def test_the_log_record_leaves_out_what_was_typed(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="imgsearch.understand")
+    QueryUnderstander(FakeClient()).understand("my cat, but not the black one")
+    QueryUnderstander(FakeClient(error=TimeoutError())).understand("no black cats please")
+    records = [json.loads(r.getMessage()) for r in caplog.records]
+    assert [r["source"] for r in records] == ["llm", "fallback"]
+    assert [r.levelname for r in caplog.records] == ["INFO", "WARNING"]
+    first = records[0]
+    assert first["event"] == "query_understanding"
+    assert first["prompt_version"] == PROMPT_VERSION
+    assert first["cache_read_tokens"] == 800
+    assert first["excluded"] == 1
+    assert first["cost_usd"] > 0
+    assert "cat" not in json.dumps(records)  # neither the query nor the plan is logged
+    assert records[1]["error"] == "TimeoutError"

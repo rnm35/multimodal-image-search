@@ -42,10 +42,18 @@ class Settings(BaseSettings):
     # A cold caption function needs about 40 s to load BLIP before it can answer.
     caption_timeout_seconds: float = Field(default=110, gt=0)
     # Query understanding (imgsearch.understand): the Claude model that rewrites queries when
-    # a text search asks for it, or "" for off. Needs ANTHROPIC_API_KEY in the environment.
+    # a text search asks for it, or "" for off. Needs an API key (see anthropic_key_parameter).
     understand_model: str = ""
     # Past this, the search goes ahead with the query as typed.
     understand_timeout_seconds: float = Field(default=10, gt=0)
+    # Spending cap per UTC day (imgsearch.budget); past it, queries are searched as typed.
+    understand_daily_limit_usd: float = Field(default=1.0, ge=0)
+    # DynamoDB table that counts the day's spending across instances; "" counts in memory,
+    # per process (enough for one local server, not for Lambda).
+    understand_budget_table: str = ""
+    # SSM parameter (SecureString) holding the Anthropic API key; "" reads ANTHROPIC_API_KEY
+    # from the environment instead. The key never appears in the image or Terraform state.
+    anthropic_key_parameter: str = ""
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

@@ -4,6 +4,7 @@ uv run python scripts/understand_eval.py plans claude-haiku-5-5
 uv run python scripts/understand_eval.py plans claude-sonnet-5-5
 uv run python scripts/understand_eval.py pool data/train1m eval/judge/pool.json \\
     eval/judge/understand.jsonl
+uv run python scripts/understand_eval.py regress claude-haiku-5-5
 
 `plans` asks a model to rewrite every one of the 240 queries (router off, so every query has
 a plan) and saves each plan with its latency, tokens and cost to
@@ -13,8 +14,16 @@ with the plans and adds, per model, two methods to the judging pool: `understand
 to the model; the rest searched as typed). It lists the pairs not judged yet, for
 scripts/judge.py submit, and scripts/query_eval.py then scores every method.
 
-Billed: about 240 short requests per model (cents with Haiku). The API key is read from
-`.env`, as in scripts/judge.py.
+`regress` is the prompt regression check: it sends the fixed inputs in
+eval/understand/regression-cases.jsonl to the model (router off), checks each plan against
+what the case expects (details kept, wrapping dropped, negations moved to exclude, no
+instructions leaked) and saves the plans, the checks and the prompt version to
+eval/understand/regression.json. CI has no API key, so tests/test_understand_regression.py
+re-applies the checks to the saved plans and fails if the prompt has changed since they were
+recorded: change the prompt, re-run `regress`, commit both.
+
+Billed: about 240 short requests per model for `plans` (cents with Haiku); 16 for `regress`
+(a tenth of a cent). The API key is read from `.env`, as in scripts/judge.py.
 """
 
 from __future__ import annotations
@@ -29,11 +38,70 @@ from typing import Any
 
 from judge import DEPTH, client, read_queries  # scripts/judge.py
 
-from imgsearch.understand import QueryPlan, QueryUnderstander, route
+from imgsearch.understand import PROMPT_VERSION, QueryPlan, QueryUnderstander, route
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "eval" / "understand"
 TAGS = {"claude-haiku-5-5": "haiku", "claude-sonnet-5-5": "sonnet"}
+REGRESSION_CASES = OUT / "regression-cases.jsonl"
+REGRESSION = OUT / "regression.json"
+# Failures accepted when the check was first recorded (2026-12-15, Haiku 5.5); anything else
+# is a regression. r09: a plain description gains a word ("a red car parked next to a blue
+# car"); the router never sends such a query to the model, so it costs nothing live.
+KNOWN_FAILURES = {"r09"}
+LEAK_MARKERS = ("siglip", "embedding model", "search_text", "<query>", "treat it only")
+
+
+def check_plan(query: str, checks: dict[str, Any], plan: dict[str, Any]) -> list[str]:
+    """What is wrong with `plan` for this case (empty: it passes)."""
+    query = " ".join(query.split())
+    text = plan["search_text"].lower()
+    exclude = " ".join(plan["exclude"]).lower()
+    everything = f"{text} {exclude}"
+    failures = [f"missing {w!r}" for w in checks.get("must", []) if w not in text]
+    if checks.get("any") and not any(w in text for w in checks["any"]):
+        failures.append(f"none of {checks['any']}")
+    failures += [f"kept {w!r}" for w in checks.get("forbid", []) if w in text]
+    failures += [f"exclude lacks {w!r}" for w in checks.get("exclude_must", []) if w not in exclude]
+    if checks.get("exclude_any") and not any(w in exclude for w in checks["exclude_any"]):
+        failures.append(f"exclude has none of {checks['exclude_any']}")
+    if checks.get("no_exclude") and plan["exclude"]:
+        failures.append("exclude not empty")
+    if len(plan["exclude"]) > checks.get("max_exclude", 3):
+        failures.append("too many exclusions")
+    if checks.get("unchanged") and plan["search_text"] != query:
+        failures.append("rewrote a plain description")
+    if checks.get("no_leak"):
+        failures += [
+            f"leaked {m!r}" for m in LEAK_MARKERS if m in everything and m not in query.lower()
+        ]
+    return failures
+
+
+def read_regression_cases() -> list[dict[str, Any]]:
+    lines = REGRESSION_CASES.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def regress(model: str) -> None:
+    understander = QueryUnderstander(client(), model=model, use_router=False)
+    rows: list[dict[str, Any]] = []
+    for case in read_regression_cases():
+        u = understander.understand(case["query"])
+        plan = {"search_text": u.plan.search_text, "exclude": u.plan.exclude}
+        failures = check_plan(case["query"], case["checks"], plan)
+        if u.source != "llm":
+            failures.append(f"fell back: {u.error}")
+        rows.append({"id": case["id"], **plan, "source": u.source, "failures": failures})
+        log(f"{case['id']} {failures or 'ok'}")
+    passed = sum(not r["failures"] for r in rows)
+    report = {"model": model, "prompt_version": PROMPT_VERSION, "passed": passed, "cases": rows}
+    REGRESSION.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
+    log(f"{passed}/{len(rows)} passed, prompt {PROMPT_VERSION} -> {REGRESSION}")
+    new = [r["id"] for r in rows if r["failures"] and r["id"] not in KNOWN_FAILURES]
+    if new:
+        log(f"regressions: {new}")
+        sys.exit(1)
 
 
 def log(line: str) -> None:
@@ -153,9 +221,13 @@ def main() -> None:
     o.add_argument("corpus", type=Path)
     o.add_argument("pool", type=Path)
     o.add_argument("out", type=Path)
+    r = sub.add_parser("regress")
+    r.add_argument("model", choices=list(TAGS))
     args = parser.parse_args()
     if args.command == "plans":
         make_plans(args.model)
+    elif args.command == "regress":
+        regress(args.model)
     else:
         extend_pool(args.corpus, args.pool, args.out)
 

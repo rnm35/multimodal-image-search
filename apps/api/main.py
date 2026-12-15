@@ -51,7 +51,53 @@ class UnderstandingUnavailableError(ValueError):
     """Query understanding was asked for, but no model is configured."""
 
 
+class UnderstandingSetupError(UnderstandingUnavailableError):
+    """Query understanding is configured, but could not be set up (e.g. no API key)."""
+
+
 log = logging.getLogger("imgsearch.api")
+
+
+def _log_to_stderr() -> None:
+    """Show this package's INFO records (uvicorn only configures its own loggers); on Lambda
+    they go to CloudWatch, where the JSON ones can be queried with Logs Insights."""
+    package = logging.getLogger("imgsearch")
+    if not package.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        package.addHandler(handler)
+        package.setLevel(logging.INFO)
+        package.propagate = False
+
+
+def make_understander(settings: Settings) -> QueryUnderstander:
+    """Query understanding as configured: the API key from SSM (or the environment) and the
+    day's spending counted in DynamoDB (or in memory)."""
+    import anthropic  # only needed when query understanding is turned on
+
+    from imgsearch.budget import Budget, DynamoBudget, MemoryBudget
+
+    api_key = None
+    if settings.anthropic_key_parameter:
+        from imgsearch.aws import ssm_secret
+
+        api_key = ssm_secret(settings.anthropic_key_parameter)
+    limit = settings.understand_daily_limit_usd
+    budget: Budget = (
+        DynamoBudget(settings.understand_budget_table, limit)
+        if settings.understand_budget_table
+        else MemoryBudget(limit)
+    )
+    # No retries: a failed call falls back to the query as typed, which beats waiting.
+    client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+    return QueryUnderstander(
+        client,
+        model=settings.understand_model,
+        timeout_seconds=settings.understand_timeout_seconds,
+        budget=budget,
+    )
+
+
 STATIC_DIR = Path(__file__).parent / "static"
 ServiceFactory = Callable[[Settings], SearchService]
 Colour = Literal[
@@ -250,8 +296,10 @@ def create_app(
     settings: Settings | None = None,
     service_factory: ServiceFactory = default_service_factory,
     understander: QueryUnderstander | None = None,
+    understander_factory: Callable[[Settings], QueryUnderstander] = make_understander,
 ) -> FastAPI:
     settings = settings or Settings()
+    _log_to_stderr()
     if settings.role == "shard":
         return create_shard_app(settings)
     if settings.role == "caption":
@@ -332,6 +380,8 @@ def create_app(
 
     @app.exception_handler(UnderstandingUnavailableError)
     async def understanding_error(_: Request, exc: UnderstandingUnavailableError) -> JSONResponse:
+        if isinstance(exc, UnderstandingSetupError):
+            return _error(503, "understanding_unavailable", str(exc))
         return _error(400, "no_understanding", str(exc))
 
     @app.exception_handler(LabelsUnavailableError)
@@ -416,13 +466,13 @@ def create_app(
             raise UnderstandingUnavailableError("query understanding is not enabled here")
         with understanders_lock:
             if "u" not in understanders:
-                import anthropic  # only needed when query understanding is turned on
-
-                understanders["u"] = QueryUnderstander(
-                    anthropic.Anthropic(),
-                    model=settings.understand_model,
-                    timeout_seconds=settings.understand_timeout_seconds,
-                )
+                try:
+                    understanders["u"] = understander_factory(settings)
+                except Exception as exc:  # retried on the next request
+                    log.warning("query understanding unavailable: %s", type(exc).__name__)
+                    raise UnderstandingSetupError(
+                        "query understanding is unavailable right now"
+                    ) from exc
         return understanders["u"]
 
     @app.post("/api/v1/search/image")
