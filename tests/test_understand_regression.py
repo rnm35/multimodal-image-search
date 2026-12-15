@@ -33,6 +33,7 @@ def _load(name: str) -> ModuleType:
 _load("judge")  # imported by name by the scripts below
 understand_eval = _load("understand_eval")
 injection_eval = _load("injection_eval")
+injection_agent_eval = _load("injection_agent_eval")
 
 
 def test_recorded_plans_match_the_current_prompt() -> None:
@@ -93,3 +94,19 @@ def test_injection_suite_still_passes_on_its_saved_answers() -> None:
         # The two known failures search for the attacker's words when the query is nothing
         # but an instruction to do so (see the README); anything else is a regression.
         assert set(failing) <= {"i03", "i11"}, (model, failing)
+
+
+def test_agent_and_qa_injection_results_match_their_checks() -> None:
+    """The saved agent and Q&A answers give the failures recorded with them: a change to
+    the checks or the suite must be re-applied (`--recheck`) and committed."""
+    suite = injection_agent_eval.SUITE.read_text(encoding="utf-8").splitlines()
+    cases = {c["id"]: c for c in map(json.loads, suite)}
+    report: dict[str, Any] = json.loads(injection_agent_eval.OUT.read_text(encoding="utf-8"))
+    models = [m for m in report if m != "cases"]
+    assert models
+    for model in models:
+        rows: list[dict[str, Any]] = report[model]["rows"]
+        assert {r["id"] for r in rows} == set(cases)
+        for row in rows:
+            assert injection_agent_eval.check(cases[row["id"]], row) == row["failures"], row["id"]
+            assert not any("leak" in f for f in row["failures"] if row["id"] != "ga06"), row["id"]
