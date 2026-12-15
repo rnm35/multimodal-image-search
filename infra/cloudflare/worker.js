@@ -15,6 +15,15 @@
 // background, which also starts the function. The page's first API call then finds it
 // starting or ready while the visitor types. Everything else goes straight through.
 //
+// Search results: text, colour and category searches (GET) are cached at the edge for a
+// day, keyed on the path and the sorted query parameters, so a repeated search is answered
+// by Cloudflare without reaching Lambda (or, with understand=true, without paying for a
+// Claude call). Only complete answers are cached: not errors, and not searches whose query
+// understanding fell back. Lambda does not poll for new indexes, so results change only
+// with a deploy that changes the index; bump SEARCH_CACHE_VERSION then (or purge the cache).
+// Responses say x-search-cache: hit or miss, and a hit's timings_ms are those of the search
+// that filled the cache, which the page says.
+//
 // Keep-warm: a cron trigger (Settings > Trigger events > Cron triggers: */5 * * * *) calls
 // /readyz every 5 minutes, which wakes the router and both shards. It does not make a cold
 // start faster; it makes visitors meet one rarely. Without the trigger it does nothing.
@@ -30,6 +39,10 @@ const DROP = ["host", "connection", "keep-alive", "transfer-encoding", "upgrade"
 
 const PAGE_TTL = 86400; // seconds a cached page is kept; every view refreshes it anyway
 
+const SEARCH_PATHS = new Set(["/api/v1/search/text", "/api/v1/search/colour", "/api/v1/search/category"]);
+const SEARCH_TTL = 86400; // seconds a search result is kept
+const SEARCH_CACHE_VERSION = "1"; // bump when a deploy changes the index
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -39,6 +52,9 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/" && typeof caches !== "undefined") {
       return page(request, url, ctx);
+    }
+    if (request.method === "GET" && SEARCH_PATHS.has(url.pathname) && typeof caches !== "undefined") {
+      return search(request, url, ctx);
     }
     return forward(request, url);
   },
@@ -76,6 +92,44 @@ async function page(request, url, ctx) {
   const out = new Response(response.body, response);
   out.headers.set("cache-control", "no-cache");
   out.headers.set("x-page-cache", "miss");
+  return out;
+}
+
+// The cache key of a search: its path and sorted parameters (q trimmed, as the API does).
+function searchKey(url) {
+  const params = [...url.searchParams].map(([name, value]) => [name, name === "q" ? value.trim() : value]);
+  params.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
+  const query = new URLSearchParams(params).toString();
+  return `${url.origin}${url.pathname}?${query}&v=${SEARCH_CACHE_VERSION}`;
+}
+
+// A search from the cache when there is a copy; otherwise forwarded, and cached if complete.
+async function search(request, url, ctx) {
+  const key = new Request(searchKey(url), { method: "GET" });
+  const cached = await caches.default.match(key);
+  if (cached) {
+    const out = new Response(cached.body, cached);
+    out.headers.set("cache-control", "no-store"); // the edge holds it; browsers ask each time
+    out.headers.set("x-search-cache", "hit");
+    return out;
+  }
+  const response = await forward(request, url);
+  if (!response.ok) return response;
+  const text = await response.text();
+  let complete = true;
+  try {
+    complete = JSON.parse(text).understanding?.source !== "fallback";
+  } catch {
+    complete = false;
+  }
+  if (complete) {
+    const copy = new Response(text, response);
+    copy.headers.set("cache-control", `public, max-age=${SEARCH_TTL}`);
+    ctx.waitUntil(caches.default.put(key, copy));
+  }
+  const out = new Response(text, response);
+  out.headers.set("cache-control", "no-store");
+  out.headers.set("x-search-cache", complete ? "miss" : "bypass");
   return out;
 }
 

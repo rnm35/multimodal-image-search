@@ -91,7 +91,9 @@ function render(data, append = false) {
   const t = data.timings_ms || {};
   $("status").textContent = data.total !== undefined
     ? `${fmt(grid.childElementCount + data.results.length)} of ${data.total === null ? "?" : fmt(data.total)} images`
-    : `${data.results.length} results · ` + Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ");
+    : data.edgeCached
+      ? `${data.results.length} results · from the edge cache (first search: ` + Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ") + ")"
+      : `${data.results.length} results · ` + Object.entries(t).map(([k, v]) => `${k} ${v.toFixed(1)} ms`).join(" · ");
   const u = data.understanding;
   if (u && u.source === "llm") {
     const without = u.exclude.length ? `, without: ${u.exclude.join("; ")}` : "";
@@ -138,6 +140,7 @@ async function run(promise, append = false) {
   try {
     const res = await promise;
     const body = await res.json();
+    body.edgeCached = res.headers.get("x-search-cache") === "hit";
     if (body.error?.code === "no_labels") {
       // This collection has no label index: search with vectors alone from now on.
       $("hybrid").checked = false; $("hybrid-box").remove();
