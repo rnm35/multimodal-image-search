@@ -1,0 +1,240 @@
+{
+ "date": "2026-12-15",
+ "x86": {
+  "image": "4765e71-1m-labels",
+  "request_stats": "eval/aws/request-stats-4765e71.json",
+  "cold_start": "eval/aws/cold-start-3233f4d.json"
+ },
+ "arm64": {
+  "image": "f91f706-arm64-1m-labels (same code, built natively on an ARM runner)",
+  "request_stats": "eval/aws/request-stats-arm64.json",
+  "cold_start": {
+   "runs": [
+    {
+     "readyz_s": 7.0,
+     "readyz_status": 200,
+     "search_s": 0.44,
+     "first_search_s": 8.71,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 7.55,
+     "readyz_status": 200,
+     "search_s": 0.39,
+     "first_search_s": 7.36,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 6.99,
+     "readyz_status": 200,
+     "search_s": 0.36,
+     "first_search_s": 6.75,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 6.31,
+     "readyz_status": 200,
+     "search_s": 0.31,
+     "first_search_s": 10.24,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 7.05,
+     "readyz_status": 200,
+     "search_s": 0.32,
+     "first_search_s": 7.56,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 17.23,
+     "readyz_status": 200,
+     "search_s": 0.33,
+     "first_search_s": 14.79,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 6.7,
+     "readyz_status": 200,
+     "search_s": 0.32,
+     "first_search_s": 9.48,
+     "first_search_status": 200
+    },
+    {
+     "readyz_s": 11.68,
+     "readyz_status": 200,
+     "search_s": 0.32,
+     "first_search_s": 11.78,
+     "first_search_status": 200
+    }
+   ],
+   "image_first": [
+    [
+     7.61,
+     0.71
+    ],
+    [
+     8.88,
+     0.71
+    ],
+    [
+     10.94,
+     1.18
+    ],
+    [
+     7.49,
+     0.72
+    ]
+   ],
+   "text_then_image": [
+    [
+     6.86,
+     0.78,
+     0.71
+    ],
+    [
+     6.84,
+     0.79,
+     0.7
+    ],
+    [
+     6.34,
+     0.79,
+     0.71
+    ],
+    [
+     7.75,
+     0.78,
+     0.71
+    ]
+   ],
+   "startup_records": [
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 266.2,
+     "encoders_ms": 2776.4,
+     "service_ms": 1818.6
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 308.1,
+     "encoders_ms": 3731.8,
+     "service_ms": 2406.0
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 255.9,
+     "encoders_ms": 2786.9,
+     "service_ms": 2461.6
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 273.7,
+     "encoders_ms": 2810.2,
+     "service_ms": 1769.0
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 280.2,
+     "encoders_ms": 2728.3,
+     "service_ms": 1778.3
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 254.1,
+     "encoders_ms": 2427.8,
+     "service_ms": 1787.4
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 257.4,
+     "encoders_ms": 2245.1,
+     "service_ms": 1686.2
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 375.6,
+     "encoders_ms": 4956.5,
+     "service_ms": 2066.1
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 283.1,
+     "encoders_ms": 2767.6,
+     "service_ms": 1857.8
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 265.3,
+     "encoders_ms": 2903.8,
+     "service_ms": 1849.1
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 276.1,
+     "encoders_ms": 4432.9,
+     "service_ms": 10185.9
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 284.9,
+     "encoders_ms": 2742.1,
+     "service_ms": 1780.9
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 337.2,
+     "encoders_ms": 3955.6,
+     "service_ms": 4720.4
+    },
+    {
+     "event": "startup",
+     "shards": 2,
+     "wake_ms": 340.6,
+     "encoders_ms": 4149.2,
+     "service_ms": 4415.6
+    }
+   ],
+   "readyz_median": 7.025,
+   "readyz_max": 17.23,
+   "first_search_median": 9.095,
+   "first_search_max": 14.79,
+   "image_first_range": [
+    7.49,
+    10.94
+   ],
+   "image_first_median": 8.245000000000001,
+   "encoders_ms_median": 2798.55,
+   "service_ms_median": 1853.4499999999998
+  }
+ },
+ "agreement_with_x86": {
+  "queries": 20,
+  "identical_top10": 20,
+  "mean_top10_overlap": 1.0,
+  "min_top10_overlap": 1.0,
+  "max_score_diff_top10": 1.000000000001e-06,
+  "method": "x86 results for 20 queries still held in the Cloudflare edge cache, compared with ARM's answers to the same queries"
+ },
+ "price_per_gb_s_usd": {
+  "x86_64": 1.66667e-05,
+  "arm64": 1.33334e-05,
+  "note": "Lambda list prices, eu-north-1, first pricing tier"
+ },
+ "notes": [
+  "Traffic mix as for x86: 100 requests (one extra warm-up line fell inside the window), one at a time, straight to the Function URL.",
+  "Cost per warm request = duration x price: ARM is ~30% slower and 20% cheaper per GB-second, so about 4-5% dearer per search."
+ ]
+}

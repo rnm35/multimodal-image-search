@@ -871,6 +871,25 @@ shard call is Lambda's invoke overhead, paid in parallel. Colour and category br
 no model and take 9 ms at the median. With 10-60 requests per path, p99 is close to the
 slowest request, so the table stops at p90.
 
+**x86 or ARM (Graviton).** The same code built natively for ARM and deployed to the same
+functions ([`eval/aws/arm64-vs-x86.json`](eval/aws/arm64-vs-x86.json)). Results were
+identical: for 20 queries, the top 10 matched x86's in order, scores within 0.000001. The
+same 100-request mix and fresh-start runs:
+
+| Median (ms unless stated) | x86_64 | arm64 |
+|---|---|---|
+| Text search, total / encode | 187 / 150 | 243 / 195 |
+| Image upload, total / encode | 495 / 460 | 650 / 605 |
+| Each shard's own search | 3.3 | 3.0 |
+| Metadata | 2.2 | 15 |
+| Fresh start to `/readyz`, median / slowest (8) | 8.7 s / 9.3 s | 7.0 s / 17.2 s |
+| Image upload first after a fresh start | 8.8-9.7 s | 7.5-10.9 s |
+
+ARM costs 20% less per GB-second but ran the encoders about 30% slower, so each warm search
+cost about 4-5% more and took longer. Its median fresh start was shorter, with a worse
+tail. The functions stay on x86; the build and Terraform keep ARM as an option
+(`arch=arm64`, `architecture = "arm64"`).
+
 **Repeated searches from the edge.** The Worker also caches text, colour and category
 searches for a day, keyed on the path and its sorted parameters, so a search someone has
 already made is answered by Cloudflare without reaching Lambda (with `understand=true`, also
