@@ -1,0 +1,56 @@
+{
+ "judge": "claude-haiku-5-5",
+ "models": {
+  "haiku": {
+   "model": "claude-haiku-5-5",
+   "questions": 50,
+   "answered_when_answerable": 1,
+   "abstained_when_unanswerable": 1,
+   "unanswerable_answered": [],
+   "answerable_refused": [],
+   "citations": 478,
+   "unchecked": 0,
+   "citation_precision": 0.732,
+   "citation_partly": 0.226,
+   "citation_no": 0.042,
+   "claims": 139,
+   "claims_fully_supported": 0.453,
+   "claims_per_answer": 3.48,
+   "citations_per_claim": 3.44,
+   "dropped_citations": 0,
+   "fallbacks": 0,
+   "errors": [],
+   "latency_ms_p50": 3412,
+   "latency_ms_p95": 4676,
+   "cost_usd_total": 0.014,
+   "cost_usd_per_question": 0.00028
+  },
+  "sonnet": {
+   "model": "claude-sonnet-5-5",
+   "questions": 50,
+   "answered_when_answerable": 1,
+   "abstained_when_unanswerable": 0.8,
+   "unanswerable_answered": [
+    "q45",
+    "q47"
+   ],
+   "answerable_refused": [],
+   "citations": 541,
+   "unchecked": 0,
+   "citation_precision": 0.614,
+   "citation_partly": 0.375,
+   "citation_no": 0.011,
+   "claims": 203,
+   "claims_fully_supported": 0.502,
+   "claims_per_answer": 4.83,
+   "citations_per_claim": 2.67,
+   "dropped_citations": 0,
+   "fallbacks": 0,
+   "errors": [],
+   "latency_ms_p50": 5256,
+   "latency_ms_p95": 8694,
+   "cost_usd_total": 0.3073,
+   "cost_usd_per_question": 0.00615
+  }
+ }
+}

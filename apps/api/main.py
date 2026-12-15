@@ -34,6 +34,7 @@ from imgsearch.config import Settings, make_encoders
 from imgsearch.corpus import CorpusPaths
 from imgsearch.images import ImageError, ImageLimits, load_image
 from imgsearch.metadata import ImageRecord
+from imgsearch.rag import CollectionQA, local_photos, url_photos
 from imgsearch.search import (
     DEFAULT_TEXT_WEIGHT,
     MAX_K,
@@ -64,6 +65,14 @@ class AgentUnavailableError(ValueError):
 
 class AgentSetupError(AgentUnavailableError):
     """The search agent is configured, but could not be set up (e.g. no API key)."""
+
+
+class AskUnavailableError(ValueError):
+    """Questions about the collection were asked for, but no model is configured."""
+
+
+class AskSetupError(AskUnavailableError):
+    """Questions are configured, but the feature could not be set up (e.g. no API key)."""
 
 
 log = logging.getLogger("imgsearch.api")
@@ -235,6 +244,29 @@ class AgentResponse(BaseModel):
     agent: AgentInfo
 
 
+class ClaimInfo(BaseModel):
+    text: str
+    image_ids: list[int]
+
+
+class AskInfo(BaseModel):
+    source: str  # llm, or fallback (the photos without an answer)
+    model: str
+    error: str | None
+    search_text: str
+    exclude: list[str]
+    latency_ms: dict[str, float]
+    cost_usd: float
+
+
+class AskResponse(BaseModel):
+    answer: str
+    answerable: bool
+    claims: list[ClaimInfo]
+    results: list[Hit]  # the photos the answer was read from
+    info: AskInfo
+
+
 class GalleryResponse(BaseModel):
     results: list[ImageInfo]
     next_cursor: int | None
@@ -362,6 +394,7 @@ def create_app(
     understander: QueryUnderstander | None = None,
     understander_factory: Callable[[Settings], QueryUnderstander] | None = None,
     agent_factory: Callable[[Settings, SearchService], SearchAgent] | None = None,
+    qa_factory: Callable[[Settings, SearchService], CollectionQA] | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     _log_to_stderr()
@@ -454,6 +487,12 @@ def create_app(
         if isinstance(exc, AgentSetupError):
             return _error(503, "agent_unavailable", str(exc))
         return _error(400, "no_agent", str(exc))
+
+    @app.exception_handler(AskUnavailableError)
+    async def ask_error(_: Request, exc: AskUnavailableError) -> JSONResponse:
+        if isinstance(exc, AskSetupError):
+            return _error(503, "ask_unavailable", str(exc))
+        return _error(400, "no_ask", str(exc))
 
     @app.exception_handler(ConversationError)
     async def conversation_error(_: Request, exc: ConversationError) -> JSONResponse:
@@ -575,6 +614,60 @@ def create_app(
                 "the search agent",
             )
         return agents[key]()
+
+    def default_qa(s: Settings, svc: SearchService) -> CollectionQA:
+        client, budget = claude.parts()
+        base = s.thumbnail_base_url
+        photos = (
+            url_photos(base)
+            if base.startswith(("http://", "https://"))
+            else local_photos(paths.thumbs)
+        )
+        return CollectionQA(
+            client,
+            svc,
+            photos,
+            model=s.ask_model,
+            timeout_seconds=s.ask_timeout_seconds,
+            budget=budget,
+        )
+
+    askers: dict[int, Callable[[], CollectionQA]] = {}
+
+    def qa_for(svc: SearchService) -> CollectionQA:
+        if not settings.ask_model:
+            raise AskUnavailableError("questions about the collection are not enabled here")
+        key = id(svc)
+        if key not in askers:
+            askers[key] = _lazy(
+                lambda: (qa_factory or default_qa)(settings, svc), AskSetupError, "questions"
+            )
+        return askers[key]()
+
+    @app.get("/api/v1/ask")
+    def ask(
+        request: Request, q: Annotated[str, Query(min_length=1, max_length=300)]
+    ) -> AskResponse:
+        """A question about the collection, answered from the photos a search for it finds,
+        with each claim citing the photos that show it."""
+        svc = service(request)
+        answer = qa_for(svc).ask(q)
+        response = _to_response(SearchResult(hits=answer.hits), svc, thumbs)
+        return AskResponse(
+            answer=answer.answer,
+            answerable=answer.answerable,
+            claims=[ClaimInfo(text=c.text, image_ids=c.image_ids) for c in answer.claims],
+            results=response.results,
+            info=AskInfo(
+                source=answer.source,
+                model=answer.model,
+                error=answer.error,
+                search_text=answer.search_text,
+                exclude=answer.exclude,
+                latency_ms={k: round(v, 1) for k, v in answer.latency_ms.items()},
+                cost_usd=round(answer.cost_usd, 6),
+            ),
+        )
 
     @app.post("/api/v1/agent")
     def agent(request: Request, body: AgentRequest) -> AgentResponse:

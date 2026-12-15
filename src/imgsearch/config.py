@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     agent_model: str = ""
     # Per model call; a turn may make several.
     agent_timeout_seconds: float = Field(default=20, gt=0)
+    # Questions about the collection (imgsearch.rag): the Claude model behind
+    # GET /api/v1/ask, or "" for off. Shares the key and the daily spend cap above.
+    ask_model: str = ""
+    ask_timeout_seconds: float = Field(default=30, gt=0)
     # SSM parameter (SecureString) holding the Anthropic API key; "" reads ANTHROPIC_API_KEY
     # from the environment instead. The key never appears in the image or Terraform state.
     anthropic_key_parameter: str = ""

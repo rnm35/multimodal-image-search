@@ -34,3 +34,4 @@ Thumbs.db
 eval/judge/*.html
 eval/judge/*-batch.json
 eval/agent/*-batch.json
+eval/rag/*-batch.json
