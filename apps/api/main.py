@@ -44,6 +44,12 @@ from imgsearch.search import (
     UnknownColourError,
 )
 from imgsearch.shards import ShardError, ShardService, make_transports
+from imgsearch.understand import QueryUnderstander
+
+
+class UnderstandingUnavailableError(ValueError):
+    """Query understanding was asked for, but no model is configured."""
+
 
 log = logging.getLogger("imgsearch.api")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -100,9 +106,23 @@ class Hit(ImageInfo):
     score: float
 
 
+class UnderstandingInfo(BaseModel):
+    """What a text search actually searched for, when query understanding was asked for."""
+
+    search_text: str
+    exclude: list[str]
+    source: str  # llm | fallback (the model call failed) | skipped (the router said no)
+    route: str | None
+    model: str | None
+    error: str | None
+    latency_ms: float
+    cost_usd: float
+
+
 class SearchResponse(BaseModel):
     results: list[Hit]
     timings_ms: dict[str, float]
+    understanding: UnderstandingInfo | None = None
 
 
 class GalleryResponse(BaseModel):
@@ -227,7 +247,9 @@ def _to_gallery(page: GalleryPage, service: SearchService, thumbs: str) -> Galle
 
 
 def create_app(
-    settings: Settings | None = None, service_factory: ServiceFactory = default_service_factory
+    settings: Settings | None = None,
+    service_factory: ServiceFactory = default_service_factory,
+    understander: QueryUnderstander | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     if settings.role == "shard":
@@ -308,6 +330,10 @@ def create_app(
     async def colour_error(_: Request, exc: UnknownColourError) -> JSONResponse:
         return _error(400, "unknown_colour", str(exc))
 
+    @app.exception_handler(UnderstandingUnavailableError)
+    async def understanding_error(_: Request, exc: UnderstandingUnavailableError) -> JSONResponse:
+        return _error(400, "no_understanding", str(exc))
+
     @app.exception_handler(LabelsUnavailableError)
     async def labels_error(_: Request, exc: LabelsUnavailableError) -> JSONResponse:
         return _error(400, "no_labels", str(exc))
@@ -355,10 +381,49 @@ def create_app(
         colour: Colour | None = None,
         category: Category | None = None,
         hybrid: bool = False,
+        understand: bool = False,
     ) -> SearchResponse:
         svc = service(request)
-        result = svc.search_by_text(q.strip(), k=k, colour=colour, category=category, hybrid=hybrid)
-        return _to_response(result, svc, thumbs)
+        if not understand:
+            result = svc.search_by_text(
+                q.strip(), k=k, colour=colour, category=category, hybrid=hybrid
+            )
+            return _to_response(result, svc, thumbs)
+        u = understanding().understand(q)
+        result = svc.search_by_text(
+            u.plan.search_text,
+            k=k,
+            colour=colour,
+            category=category,
+            hybrid=hybrid,
+            exclude=u.plan.exclude,
+        )
+        response = _to_response(result, svc, thumbs)
+        response.timings_ms = {"understand": round(u.latency_ms, 3), **response.timings_ms}
+        summary = u.summary()
+        summary.pop("usage")
+        response.understanding = UnderstandingInfo(**summary)
+        return response
+
+    understanders: dict[str, QueryUnderstander] = {}
+    understanders_lock = threading.Lock()
+
+    def understanding() -> QueryUnderstander:
+        """The query understander, made on first use."""
+        if understander is not None:
+            return understander
+        if not settings.understand_model:
+            raise UnderstandingUnavailableError("query understanding is not enabled here")
+        with understanders_lock:
+            if "u" not in understanders:
+                import anthropic  # only needed when query understanding is turned on
+
+                understanders["u"] = QueryUnderstander(
+                    anthropic.Anthropic(),
+                    model=settings.understand_model,
+                    timeout_seconds=settings.understand_timeout_seconds,
+                )
+        return understanders["u"]
 
     @app.post("/api/v1/search/image")
     async def search_image(

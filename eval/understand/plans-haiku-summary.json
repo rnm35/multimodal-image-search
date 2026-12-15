@@ -1,0 +1,13 @@
+{
+  "model": "claude-haiku-5-5",
+  "queries": 240,
+  "planned": 240,
+  "fell_back": {},
+  "unchanged": 103,
+  "with_exclude": 4,
+  "latency_ms_p50": 912.0,
+  "latency_ms_p95": 1492.8,
+  "cache_read_share": 0.975,
+  "usd_total": 0.00727,
+  "usd_per_1k_queries": 0.0303
+}

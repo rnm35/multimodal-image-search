@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     caption: str = ""
     # A cold caption function needs about 40 s to load BLIP before it can answer.
     caption_timeout_seconds: float = Field(default=110, gt=0)
+    # Query understanding (imgsearch.understand): the Claude model that rewrites queries when
+    # a text search asks for it, or "" for off. Needs ANTHROPIC_API_KEY in the environment.
+    understand_model: str = ""
+    # Past this, the search goes ahead with the query as typed.
+    understand_timeout_seconds: float = Field(default=10, gt=0)
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

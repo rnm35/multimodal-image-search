@@ -63,6 +63,11 @@ def combine(image: Vectors, text: Vectors, text_weight: float = DEFAULT_TEXT_WEI
 HYBRID_CANDIDATES = 100
 RRF_K = 60
 LABEL_WEIGHT = 0.75
+# Exclusions ("a cat that is not black"): each excluded phrase is searched to this depth, and
+# a candidate is dropped when it matches the phrase better than it matches the query. Text
+# encoders largely ignore negation, so "not black" has to be handled outside the vector.
+EXCLUDE_DEPTH = 1000
+MAX_EXCLUDE = 3
 
 
 def fuse(
@@ -125,8 +130,9 @@ class _Timer:
         self._last = time.perf_counter()
 
     def lap(self, name: str) -> None:
+        """Time since the last lap, added to `name` (a stage can run more than once)."""
         now = time.perf_counter()
-        self.timings[name] = round((now - self._last) * 1000, 3)
+        self.timings[name] = round(self.timings.get(name, 0.0) + (now - self._last) * 1000, 3)
         self._last = now
 
 
@@ -363,25 +369,66 @@ class SearchService:
         colour: str | None = None,
         category: str | None = None,
         hybrid: bool = False,
+        exclude: Sequence[str] = (),
     ) -> SearchResult:
         """Photos matching `text`. `hybrid` also searches the photos' labels (BM25) and fuses
-        the two rankings; scores are then fused scores, not cosines."""
+        the two rankings; scores are then fused scores, not cosines. `exclude` names photos
+        to leave out (up to MAX_EXCLUDE phrases, e.g. "a black cat"): a candidate is dropped
+        when its similarity to a phrase is higher than its similarity to `text`."""
         timer = _Timer()
         state = self._state
         if hybrid and state.labels is None:
             raise LabelsUnavailableError("this corpus has no label index")
+        exclude = [e.strip() for e in exclude if e.strip()][:MAX_EXCLUDE]
         allowed = self._allowed(state, colour, category)
         query = self.text_encoder.encode_texts([text])
         timer.lap("encode")
-        if not hybrid or state.labels is None:
+        if not hybrid and not exclude:
             scores, ids = self._search(state.text_index, query, min(k, MAX_K), allowed, timer)
             return self._hits(scores, ids, timer)
-        _, vector_ids = self._search(state.text_index, query, HYBRID_CANDIDATES, allowed, timer)
+        scores, vector_ids = self._search(
+            state.text_index, query, HYBRID_CANDIDATES, allowed, timer
+        )
+        if exclude:
+            scores, vector_ids = self._exclude(state, scores, vector_ids, exclude, allowed, timer)
+        if not hybrid or state.labels is None:
+            n = min(k, MAX_K)
+            return self._hits(scores[:, :n], vector_ids[:, :n], timer)
         label_hits = state.labels.search(text, HYBRID_CANDIDATES, allowed)
         timer.lap("labels")
         ids, scores = fuse([vector_ids[0], label_hits.ids], [1.0, LABEL_WEIGHT], min(k, MAX_K))
         timer.lap("fusion")
         return self._hits(scores[None, :], ids[None, :], timer)
+
+    def _exclude(
+        self,
+        state: _State,
+        scores: Scores,
+        ids: IdArray,
+        exclude: Sequence[str],
+        allowed: IdFilter | None,
+        timer: _Timer,
+    ) -> tuple[Scores, IdArray]:
+        """Drop candidates that match an excluded phrase better than the query."""
+        vectors = self.text_encoder.encode_texts(list(exclude))
+        timer.lap("encode_exclude")
+        closest: dict[int, float] = {}
+        for vector in vectors:
+            ex_scores, ex_ids = self._search(
+                state.text_index, vector[None, :], EXCLUDE_DEPTH, allowed, timer
+            )
+            for i, s in zip(ex_ids[0].tolist(), ex_scores[0].tolist(), strict=True):
+                if i >= 0 and s > closest.get(i, -np.inf):
+                    closest[i] = s
+        keep = np.array(
+            [
+                i >= 0 and closest.get(int(i), -np.inf) <= s
+                for i, s in zip(ids[0], scores[0], strict=True)
+            ],
+            dtype=bool,
+        )
+        timer.lap("exclude")
+        return scores[:, keep], ids[:, keep]
 
     def search_combined(
         self,

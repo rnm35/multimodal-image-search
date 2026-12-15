@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-5-5",
+  "queries": 240,
+  "planned": 240,
+  "fell_back": {},
+  "unchanged": 105,
+  "with_exclude": 4,
+  "latency_ms_p50": 1451.3,
+  "latency_ms_p95": 4534.7,
+  "cache_read_share": 0.975,
+  "usd_total": 0.12596,
+  "usd_per_1k_queries": 0.5248
+}
