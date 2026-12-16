@@ -33,10 +33,15 @@ number below is measured, and the scripts and raw results are in the repository:
   questions and refused all 10 unanswerable ones, and 4% of citations were judged wrong.
 - **Prompt-injection suites** for the rewriter, the agent and the Q&A, re-checked in CI.
 - **LangChain and LlamaIndex retrievers** over the HTTP API.
+- **Serving, measured.** A warm text search takes 187 ms inside the app (150 ms of it the
+  model), and repeated searches come from Cloudflare's cache in 34 ms instead of 346 ms.
+  Fresh starts went from 12.95 s to about 8.8 s at the median, and a 5-minute keep-warm
+  makes them rare. Load tests found image uploads blocking the server; with the fix, one
+  6-core machine serves about 10.6 uploads/s or 30 text searches/s without stalls. ARM
+  (Graviton) gave identical results but cost more per search, so it stays on x86.
 
-Still to come: serving performance, starting with the cold start (Phase 6); a React
-interface with the agent and Q&A (Phase 7); and CI/CD, security and the full deployment
-(Phase 8).
+Still to come: a React interface with the agent and Q&A (Phase 7), and CI/CD, security and
+the full deployment (Phase 8).
 
 ## Quick start
 
@@ -895,6 +900,30 @@ peak text throughput (38 to 30/s), traded for no stalls. On the live site the ac
 ([`eval/load/lambda-x86.json`](eval/load/lambda-x86.json)): text searches scaled from 4.6 to
 12.2/s with p99 under 0.32 s, and mixed traffic from 2.8 to 9.3/s, with no failures or
 throttling. Beyond that, Lambda would throttle until the limit is raised.
+
+**Metadata: a file in the image, not DynamoDB.** Each result's details (file name, size,
+author, licence, caption, colours) come from SQLite files shipped in the container image
+next to the index: `metadata.sqlite` (391 MB) and `labels.sqlite` (202 MB) for 990,432
+photos, opened read-only. Looking up the 24 results of a search takes 2.2 ms at the median on
+Lambda (the "metadata" stage above). The plan was to compare this with a DynamoDB table; I
+did not build that table, and the comparison is written rather than measured:
+
+- **Latency.** A DynamoDB batch read is a network call (up to 100 keys each), so a lookup
+  that now takes 2 ms in-process would take a round trip to another service on every
+  search. It cannot be faster than reading pages already in memory.
+- **Cold start.** SQLite pages load on demand from the image, as part of the ~1.7 s the
+  router spends on its indexes. DynamoDB would add nothing to a cold start, but would add
+  its round trip to every request instead.
+- **Updates and consistency.** The index and its metadata change only together, with a
+  deploy (Lambda does not poll for new indexes), so they ship as one versioned unit and
+  cannot disagree. A table would be updated separately from the index it describes.
+- **Cost and setup.** The file costs nothing per request. A table would need loading with
+  990,432 items, read capacity on every search, and its own IAM permissions.
+
+DynamoDB would earn its place if metadata changed often and independently of the index (user
+edits, live tagging), or if the image grew too big to ship. Neither applies here: the project
+keeps DynamoDB for what has to be shared and written at run time, the daily Claude spend
+counter.
 
 **x86 or ARM (Graviton).** The same code built natively for ARM and deployed to the same
 functions ([`eval/aws/arm64-vs-x86.json`](eval/aws/arm64-vs-x86.json)). Results were
