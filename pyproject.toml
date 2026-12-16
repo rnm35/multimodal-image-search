@@ -31,6 +31,7 @@ dev = [
     "httpx==0.28.1",
     "ruff==0.17.6",
     "pyright==1.1.414",
+    "locust==2.47.0",
 ]
 integrations = [
     "langchain-core==1.8.4",

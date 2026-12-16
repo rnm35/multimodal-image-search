@@ -871,6 +871,31 @@ shard call is Lambda's invoke overhead, paid in parallel. Colour and category br
 no model and take 9 ms at the median. With 10-60 requests per path, p99 is close to the
 slowest request, so the table stops at p90.
 
+**Under load.** Locust (`loadtest/locustfile.py`, run by `scripts/load_test.py`) sends
+text searches, image uploads (the corpus's own thumbnails) and a 4:1 mix, with no wait
+between requests, at 1-16 users for 60 s each. On this PC (Ryzen 5 5600X, 6 cores, 32 GB),
+two shard servers and a router mirror the Lambda layout over localhost, with Locust on the
+same machine ([`eval/load/`](eval/load)). The first run found a bug: image uploads ran the
+model on the server's event loop, so each one held up every other request.
+
+| Requests/s (p99) | Model on the event loop | Worker thread | **+ at most 2 runs at once** |
+|---|---|---|---|
+| Image, 4 users | 3.0 (8.0 s) | 6.3 (10 s) | **10.4 (0.5 s)** |
+| Image, 16 users | 3.7 (6.6 s) | 4.2 (23 s, 4 failed) | **10.6 (1.7 s)** |
+| Mixed, 8 users | 12.7 (1.3 s) | 22.9 (0.96 s) | **17.7 (1.4 s)** |
+| Mixed, 16 users | 12.7 (2.8 s) | 3.3 (138 s) | **15.5 (2.4 s)** |
+| Text, 8 users | 37.8 (0.4 s) | | **30.5 (0.36 s)** |
+
+A worker thread alone let uploads overlap, but past 8 users it stalled: each model run
+already uses every core, and 16 at once fought over them for minutes. Letting two run at a
+time and queueing the rest gives a flat ceiling of about 10.6 uploads/s (30 text
+searches/s) and latency that grows with the queue instead of collapsing. The cap costs some
+peak text throughput (38 to 30/s), traded for no stalls. On the live site the account allows
+10 concurrent Lambda executions and each search uses three, so it was tested at 1-3 users
+([`eval/load/lambda-x86.json`](eval/load/lambda-x86.json)): text searches scaled from 4.6 to
+12.2/s with p99 under 0.32 s, and mixed traffic from 2.8 to 9.3/s, with no failures or
+throttling. Beyond that, Lambda would throttle until the limit is raised.
+
 **x86 or ARM (Graviton).** The same code built natively for ARM and deployed to the same
 functions ([`eval/aws/arm64-vs-x86.json`](eval/aws/arm64-vs-x86.json)). Results were
 identical: for 20 queries, the top 10 matched x86's in order, scores within 0.000001. The

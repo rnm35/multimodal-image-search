@@ -1,0 +1,354 @@
+{
+ "date": "2026-12-15",
+ "host": "http://127.0.0.1:8000",
+ "seconds": 60,
+ "levels": {
+  "text/1": {
+   "text": {
+    "requests": 241,
+    "failures": 0,
+    "rps": 4.13,
+    "p50_ms": 250.0,
+    "p90_ms": 330.0,
+    "p99_ms": 450.0,
+    "max_ms": 572.1
+   },
+   "Aggregated": {
+    "requests": 241,
+    "failures": 0,
+    "rps": 4.13,
+    "p50_ms": 250.0,
+    "p90_ms": 330.0,
+    "p99_ms": 450.0,
+    "max_ms": 572.1
+   }
+  },
+  "text/2": {
+   "text": {
+    "requests": 612,
+    "failures": 0,
+    "rps": 10.46,
+    "p50_ms": 180.0,
+    "p90_ms": 320.0,
+    "p99_ms": 450.0,
+    "max_ms": 575.2
+   },
+   "Aggregated": {
+    "requests": 612,
+    "failures": 0,
+    "rps": 10.46,
+    "p50_ms": 180.0,
+    "p90_ms": 320.0,
+    "p99_ms": 450.0,
+    "max_ms": 575.2
+   }
+  },
+  "text/4": {
+   "text": {
+    "requests": 1510,
+    "failures": 0,
+    "rps": 25.4,
+    "p50_ms": 140.0,
+    "p90_ms": 250.0,
+    "p99_ms": 380.0,
+    "max_ms": 517.1
+   },
+   "Aggregated": {
+    "requests": 1510,
+    "failures": 0,
+    "rps": 25.4,
+    "p50_ms": 140.0,
+    "p90_ms": 250.0,
+    "p99_ms": 380.0,
+    "max_ms": 517.1
+   }
+  },
+  "text/8": {
+   "text": {
+    "requests": 2249,
+    "failures": 0,
+    "rps": 37.83,
+    "p50_ms": 200.0,
+    "p90_ms": 280.0,
+    "p99_ms": 400.0,
+    "max_ms": 532.2
+   },
+   "Aggregated": {
+    "requests": 2249,
+    "failures": 0,
+    "rps": 37.83,
+    "p50_ms": 200.0,
+    "p90_ms": 280.0,
+    "p99_ms": 400.0,
+    "max_ms": 532.2
+   }
+  },
+  "text/16": {
+   "text": {
+    "requests": 2140,
+    "failures": 0,
+    "rps": 36.63,
+    "p50_ms": 400.0,
+    "p90_ms": 630.0,
+    "p99_ms": 970.0,
+    "max_ms": 1688.5
+   },
+   "Aggregated": {
+    "requests": 2140,
+    "failures": 0,
+    "rps": 36.63,
+    "p50_ms": 400.0,
+    "p90_ms": 630.0,
+    "p99_ms": 970.0,
+    "max_ms": 1688.5
+   }
+  },
+  "image/1": {
+   "image": {
+    "requests": 158,
+    "failures": 0,
+    "rps": 2.7,
+    "p50_ms": 320.0,
+    "p90_ms": 380.0,
+    "p99_ms": 430.0,
+    "max_ms": 467.6
+   },
+   "Aggregated": {
+    "requests": 158,
+    "failures": 0,
+    "rps": 2.7,
+    "p50_ms": 320.0,
+    "p90_ms": 380.0,
+    "p99_ms": 430.0,
+    "max_ms": 467.6
+   }
+  },
+  "image/2": {
+   "image": {
+    "requests": 167,
+    "failures": 0,
+    "rps": 2.86,
+    "p50_ms": 560.0,
+    "p90_ms": 670.0,
+    "p99_ms": 7400.0,
+    "max_ms": 7668.6
+   },
+   "Aggregated": {
+    "requests": 167,
+    "failures": 0,
+    "rps": 2.86,
+    "p50_ms": 560.0,
+    "p90_ms": 670.0,
+    "p99_ms": 7400.0,
+    "max_ms": 7668.6
+   }
+  },
+  "image/4": {
+   "image": {
+    "requests": 174,
+    "failures": 0,
+    "rps": 2.97,
+    "p50_ms": 1100.0,
+    "p90_ms": 1300.0,
+    "p99_ms": 8000.0,
+    "max_ms": 8132.8
+   },
+   "Aggregated": {
+    "requests": 174,
+    "failures": 0,
+    "rps": 2.97,
+    "p50_ms": 1100.0,
+    "p90_ms": 1300.0,
+    "p99_ms": 8000.0,
+    "max_ms": 8132.8
+   }
+  },
+  "image/8": {
+   "image": {
+    "requests": 136,
+    "failures": 0,
+    "rps": 2.33,
+    "p50_ms": 2200.0,
+    "p90_ms": 2600.0,
+    "p99_ms": 21000.0,
+    "max_ms": 20621.2
+   },
+   "Aggregated": {
+    "requests": 136,
+    "failures": 0,
+    "rps": 2.33,
+    "p50_ms": 2200.0,
+    "p90_ms": 2600.0,
+    "p99_ms": 21000.0,
+    "max_ms": 20621.2
+   }
+  },
+  "image/16": {
+   "image": {
+    "requests": 216,
+    "failures": 0,
+    "rps": 3.68,
+    "p50_ms": 4100.0,
+    "p90_ms": 4400.0,
+    "p99_ms": 6600.0,
+    "max_ms": 7055.2
+   },
+   "Aggregated": {
+    "requests": 216,
+    "failures": 0,
+    "rps": 3.68,
+    "p50_ms": 4100.0,
+    "p90_ms": 4400.0,
+    "p99_ms": 6600.0,
+    "max_ms": 7055.2
+   }
+  },
+  "mixed/1": {
+   "image": {
+    "requests": 76,
+    "failures": 0,
+    "rps": 1.3,
+    "p50_ms": 260.0,
+    "p90_ms": 310.0,
+    "p99_ms": 1300.0,
+    "max_ms": 1295.0
+   },
+   "text": {
+    "requests": 393,
+    "failures": 0,
+    "rps": 6.71,
+    "p50_ms": 56.0,
+    "p90_ms": 76.0,
+    "p99_ms": 130.0,
+    "max_ms": 1435.3
+   },
+   "Aggregated": {
+    "requests": 469,
+    "failures": 0,
+    "rps": 8.01,
+    "p50_ms": 58.0,
+    "p90_ms": 250.0,
+    "p99_ms": 360.0,
+    "max_ms": 1435.3
+   }
+  },
+  "mixed/2": {
+   "image": {
+    "requests": 73,
+    "failures": 0,
+    "rps": 1.24,
+    "p50_ms": 260.0,
+    "p90_ms": 500.0,
+    "p99_ms": 20000.0,
+    "max_ms": 19720.0
+   },
+   "text": {
+    "requests": 230,
+    "failures": 0,
+    "rps": 3.9,
+    "p50_ms": 85.0,
+    "p90_ms": 360.0,
+    "p99_ms": 1500.0,
+    "max_ms": 5975.3
+   },
+   "Aggregated": {
+    "requests": 303,
+    "failures": 0,
+    "rps": 5.14,
+    "p50_ms": 110.0,
+    "p90_ms": 410.0,
+    "p99_ms": 2800.0,
+    "max_ms": 19720.0
+   }
+  },
+  "mixed/4": {
+   "image": {
+    "requests": 139,
+    "failures": 0,
+    "rps": 2.37,
+    "p50_ms": 290.0,
+    "p90_ms": 530.0,
+    "p99_ms": 730.0,
+    "max_ms": 810.5
+   },
+   "text": {
+    "requests": 631,
+    "failures": 0,
+    "rps": 10.76,
+    "p50_ms": 170.0,
+    "p90_ms": 560.0,
+    "p99_ms": 910.0,
+    "max_ms": 1106.4
+   },
+   "Aggregated": {
+    "requests": 770,
+    "failures": 0,
+    "rps": 13.13,
+    "p50_ms": 250.0,
+    "p90_ms": 560.0,
+    "p99_ms": 860.0,
+    "max_ms": 1106.4
+   }
+  },
+  "mixed/8": {
+   "image": {
+    "requests": 158,
+    "failures": 0,
+    "rps": 2.68,
+    "p50_ms": 500.0,
+    "p90_ms": 970.0,
+    "p99_ms": 1400.0,
+    "max_ms": 1385.1
+   },
+   "text": {
+    "requests": 593,
+    "failures": 0,
+    "rps": 10.05,
+    "p50_ms": 570.0,
+    "p90_ms": 1100.0,
+    "p99_ms": 1300.0,
+    "max_ms": 1874.1
+   },
+   "Aggregated": {
+    "requests": 751,
+    "failures": 0,
+    "rps": 12.73,
+    "p50_ms": 550.0,
+    "p90_ms": 1000.0,
+    "p99_ms": 1300.0,
+    "max_ms": 1874.1
+   }
+  },
+  "mixed/16": {
+   "image": {
+    "requests": 157,
+    "failures": 0,
+    "rps": 2.66,
+    "p50_ms": 980.0,
+    "p90_ms": 1700.0,
+    "p99_ms": 2100.0,
+    "max_ms": 2145.7
+   },
+   "text": {
+    "requests": 595,
+    "failures": 0,
+    "rps": 10.07,
+    "p50_ms": 1200.0,
+    "p90_ms": 2000.0,
+    "p99_ms": 2800.0,
+    "max_ms": 3008.2
+   },
+   "Aggregated": {
+    "requests": 752,
+    "failures": 0,
+    "rps": 12.73,
+    "p50_ms": 1200.0,
+    "p90_ms": 1900.0,
+    "p99_ms": 2800.0,
+    "max_ms": 3008.2
+   }
+  }
+ },
+ "setup": "This PC: AMD Ryzen 5 5600X (6 cores, 12 threads), 32 GB, Windows 10. Two shard servers and a router (uvicorn, one process each, shards over HTTP on localhost), 990,432 images; Locust on the same PC. Closed loop, no wait between requests; 10 s warm-up then 60 s per level.",
+ "code": "model run on the event loop for image uploads (as deployed until then)"
+}

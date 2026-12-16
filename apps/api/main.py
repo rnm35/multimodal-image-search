@@ -790,11 +790,16 @@ def create_app(
         # Read at most one byte past the limit, so an oversized upload is never held whole.
         data = await image.read(settings.max_upload_bytes + 1)
         started = time.perf_counter()
-        decoded = load_image(data, limits)
+        decoded = await asyncio.to_thread(load_image, data, limits)
         _note({"decode": _ms_since(started)})
         svc = service(request)
-        result = svc.search_by_image(decoded, k=k, colour=colour, category=category)
-        return _to_response(result, svc, thumbs)
+        # The model runs in a worker thread: on the event loop it would hold up every other
+        # request for the length of an image encode (measured: uploads stuck at ~3/s).
+        return await asyncio.to_thread(
+            lambda: _to_response(
+                svc.search_by_image(decoded, k=k, colour=colour, category=category), svc, thumbs
+            )
+        )
 
     @app.post("/api/v1/search/combined")
     async def search_combined(
@@ -808,13 +813,23 @@ def create_app(
     ) -> SearchResponse:
         data = await image.read(settings.max_upload_bytes + 1)
         started = time.perf_counter()
-        decoded = load_image(data, limits)
+        decoded = await asyncio.to_thread(load_image, data, limits)
         _note({"decode": _ms_since(started)})
         svc = service(request)
-        result = svc.search_combined(
-            decoded, q.strip(), k=k, colour=colour, text_weight=text_weight, category=category
+        return await asyncio.to_thread(
+            lambda: _to_response(
+                svc.search_combined(
+                    decoded,
+                    q.strip(),
+                    k=k,
+                    colour=colour,
+                    text_weight=text_weight,
+                    category=category,
+                ),
+                svc,
+                thumbs,
+            )
         )
-        return _to_response(result, svc, thumbs)
 
     captions: dict[str, Any] = {}  # the caption client, made on first use
     captions_lock = threading.Lock()

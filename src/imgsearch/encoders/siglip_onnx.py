@@ -48,6 +48,7 @@ class Siglip2OnnxEncoder:
         threads: int = 0,
         providers: Sequence[str] = ("CPUExecutionProvider",),
         preload: Sequence[str] = ("text",),
+        max_concurrent: int = 2,
     ) -> None:
         self._options = ort.SessionOptions()
         self._options.intra_op_num_threads = threads  # 0: one per physical core
@@ -58,6 +59,10 @@ class Siglip2OnnxEncoder:
                 raise FileNotFoundError(f"{path} not found; run `imgsearch export-onnx` first")
         self._sessions: dict[str, Any] = {}
         self._lock = threading.Lock()
+        # Each run already spreads over every core (intra-op threads), so many runs at once
+        # only fight over the CPU: measured, 16 parallel requests on a 6-core PC stalled for
+        # minutes. Runs beyond this many wait their turn.
+        self._slots = threading.BoundedSemaphore(max(1, max_concurrent))
         for kind in preload:
             self._session(kind)
         self._tokenizer = SiglipTokenizer(model_dir / "tokenizer.json")
@@ -97,7 +102,9 @@ class Siglip2OnnxEncoder:
         return session
 
     def _run(self, kind: str, batch: npt.NDArray[Any]) -> npt.NDArray[np.float32]:
-        return self._session(kind).run(None, {"x": batch})[0]
+        session = self._session(kind)
+        with self._slots:
+            return session.run(None, {"x": batch})[0]
 
     def encode_images(self, images: list[Image.Image]) -> Vectors:
         if not images:
