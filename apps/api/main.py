@@ -9,6 +9,7 @@ import contextlib
 import contextvars
 import json
 import logging
+import mimetypes
 import re
 import threading
 import time
@@ -148,6 +149,21 @@ def _lazy[T](
 
 
 STATIC_DIR = Path(__file__).parent / "static"
+# Windows can map .js to text/plain through the registry, and browsers refuse to run a
+# module script served that way; the web app's files must not depend on the host.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+
+
+class ImmutableStaticFiles(StaticFiles):
+    """Static files whose names change with their contents, so browsers keep them a year."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 ServiceFactory = Callable[[Settings], SearchService]
 Colour = Literal[
     "red",
@@ -943,10 +959,25 @@ def create_app(
             path, media_type="image/webp", headers={"cache-control": "public, max-age=86400"}
         )
 
+    web_index = settings.web_dir / "index.html"
+    has_web = web_index.is_file()
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        # The page itself is never cached by browsers (it names the current asset files);
+        # the Cloudflare Worker keeps its own copy and refreshes it on every view.
+        return FileResponse(
+            web_index if has_web else STATIC_DIR / "index.html",
+            headers={"cache-control": "no-cache"},
+        )
 
+    if has_web and (settings.web_dir / "assets").is_dir():
+        # Vite names each asset by a hash of its contents, so a name never changes meaning.
+        app.mount(
+            "/assets",
+            ImmutableStaticFiles(directory=settings.web_dir / "assets"),
+            name="assets",
+        )
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app
 

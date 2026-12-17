@@ -4,4 +4,7 @@
 !README.md
 !src/**
 !apps/**
+!web/**
+web/node_modules
+apps/api/web
 **/__pycache__

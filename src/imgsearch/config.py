@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Where clients fetch thumbnails: this service's /thumbs route by default, or a CDN
     # (CloudFront in front of S3) when the API host should not serve files.
     thumbnail_base_url: str = "/thumbs"
+    # The built web app (web/, `npm run build`): served at / when it has an index.html,
+    # else the plain fallback page in apps/api/static is.
+    web_dir: Path = Path("apps/api/web")
     # "shard": serve one part of a split index to a router (see imgsearch.shards) instead
     # of the public API. "caption": serve BLIP captions to the API (see imgsearch.caption).
     role: Literal["api", "shard", "caption"] = "api"

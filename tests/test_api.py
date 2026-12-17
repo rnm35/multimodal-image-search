@@ -188,10 +188,27 @@ def test_thumbnails_and_image_lookup(client: TestClient) -> None:
     assert client.get(f"/api/v1/images/{hit['id']}").json()["filename"] == hit["filename"]
 
 
-def test_temporary_ui_is_served(client: TestClient) -> None:
-    res = client.get("/")
-    assert res.status_code == 200
-    assert "Image search" in res.text
+def test_fallback_page_is_served_without_a_web_build(corpus: Corpus, tmp_path: Path) -> None:
+    with client_for(corpus, web_dir=tmp_path / "missing") as c:
+        res = c.get("/")
+        assert res.status_code == 200
+        assert "Image search" in res.text
+        assert c.get("/assets/index.js").status_code == 404
+
+
+def test_web_app_and_its_assets_are_served(corpus: Corpus, tmp_path: Path) -> None:
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text('<div id="root"></div>', encoding="utf-8")
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log(1)", encoding="utf-8")
+    with client_for(corpus, web_dir=tmp_path) as c:
+        page = c.get("/")
+        assert page.text == '<div id="root"></div>'
+        assert page.headers["cache-control"] == "no-cache"
+        asset = c.get("/assets/index-abc123.js")
+        assert asset.status_code == 200
+        assert "immutable" in asset.headers["cache-control"]
+        assert asset.headers["content-type"].startswith("text/javascript")
+        assert c.get("/assets/../index.html").status_code == 404
 
 
 def test_service_is_built_once_per_app(corpus: Corpus) -> None:

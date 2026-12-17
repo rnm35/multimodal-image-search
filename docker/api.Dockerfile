@@ -35,6 +35,14 @@ COPY src ./src
 COPY apps ./apps
 RUN uv sync --frozen --no-default-groups --no-editable
 
+# The web app (web/): built here, so the image never depends on a local npm build.
+FROM public.ecr.aws/docker/library/node:22-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web ./
+RUN npx tsc -b && npx vite build --outDir /out
+
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS runtime
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
 RUN useradd --system --uid 10001 app
@@ -42,7 +50,7 @@ COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=1 IMGSEARCH_MODELS_DIR=/opt/models \
-    IMGSEARCH_DATA_DIR=/app/data \
+    IMGSEARCH_DATA_DIR=/app/data IMGSEARCH_WEB_DIR=/app/web \
     # Lambda caps request bodies at 6 MB; leave room for multipart overhead.
     IMGSEARCH_MAX_UPLOAD_BYTES=5000000 \
     PORT=8080 AWS_LWA_READINESS_CHECK_PATH=/healthz \
@@ -59,6 +67,7 @@ FROM runtime AS caption
 COPY --from=blip --chmod=a+rX /opt/blip/blip-base /opt/models/blip-base
 ENV IMGSEARCH_ROLE=caption
 
-# The default: the search API (and shards), with SigLIP 2.
+# The default: the search API (and shards), with SigLIP 2, and the web app.
 FROM runtime AS api
+COPY --from=web /out /app/web
 COPY --from=models --chmod=a+rX /opt/models/siglip2-vit-b-16-vocab8 /opt/models/siglip2-vit-b-16-vocab8

@@ -15,6 +15,9 @@
 // background, which also starts the function. The page's first API call then finds it
 // starting or ready while the visitor types. Everything else goes straight through.
 //
+// The web app's files (/assets/*) are named by a hash of their contents, so they are cached
+// at the edge for a year: a cached page then loads in full without waking the function.
+//
 // Search results: text, colour and category searches (GET) are cached at the edge for a
 // day, keyed on the path and the sorted query parameters, so a repeated search is answered
 // by Cloudflare without reaching Lambda (or, with understand=true, without paying for a
@@ -52,6 +55,9 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/" && typeof caches !== "undefined") {
       return page(request, url, ctx);
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/assets/") && typeof caches !== "undefined") {
+      return asset(request, url, ctx);
     }
     if (request.method === "GET" && SEARCH_PATHS.has(url.pathname) && typeof caches !== "undefined") {
       return search(request, url, ctx);
@@ -93,6 +99,16 @@ async function page(request, url, ctx) {
   out.headers.set("cache-control", "no-cache");
   out.headers.set("x-page-cache", "miss");
   return out;
+}
+
+// A web app file from the cache, or forwarded and kept (they never change under one name).
+async function asset(request, url, ctx) {
+  const key = new Request(url.origin + url.pathname, { method: "GET" });
+  const cached = await caches.default.match(key);
+  if (cached) return cached;
+  const response = await forward(request, url);
+  if (response.ok) ctx.waitUntil(caches.default.put(key, response.clone()));
+  return response;
 }
 
 // The cache key of a search: its path and sorted parameters (q trimmed, as the API does).

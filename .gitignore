@@ -35,3 +35,8 @@ eval/judge/*.html
 eval/judge/*-batch.json
 eval/agent/*-batch.json
 eval/rag/*-batch.json
+
+# Web app: dependencies and the build (made by `npm run build`, or in the image)
+web/node_modules/
+apps/api/web/
+web/*.tsbuildinfo
