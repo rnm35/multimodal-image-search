@@ -60,7 +60,7 @@ test("the landing page shows saved photos while the service is still starting", 
   expect(top).toBeLessThan(page.viewportSize()!.height - 100);
   const loaded = () => photos.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 1));
   await expect.poll(loaded).toBe(true);
-  await expect(page.getByRole("checkbox", { name: "Rewrite with Claude" })).toBeHidden();
+  await expect(page.getByRole("checkbox", { name: "Rewrite with AI" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText("Built by Manraj Sandhu");
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
@@ -78,21 +78,33 @@ test("an example search replaces the landing page", async ({ page }) => {
   await expect(page.getByRole("list", { name: /^Top results for/ })).toHaveCount(0);
 });
 
-test("the options open by keyboard and hold the filters", async ({ page }) => {
+// The model behind the AI features is named on the Evaluation page and in the docs only.
+test("pages other than the evaluation say AI, not a model's name", async ({ page }) => {
+  const VENDOR = /claude|haiku|sonnet|anthropic/i;
+  const main = page.getByRole("main");
   await page.goto("/");
-  await page.getByText("Options", { exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("checkbox", { name: "Match labels too" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Category" }).selectOption("vehicle");
-  await expect(page.getByText("Options (1 on)")).toBeVisible();
-  await expectAccessible(page);
-  await expectNoSidewaysScroll(page);
+  await expect(main).toContainText("Go further with AI");
+  await expect(main).not.toContainText(VENDOR);
+  await page.goto("/#/agent");
+  await page.getByRole("textbox", { name: "Your message" }).fill("red buses");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(main).toContainText("2 model calls");
+  await expect(main).not.toContainText(VENDOR);
+  await page.goto("/#/ask");
+  await page.getByRole("button", { name: "What do people ride in the snow?" }).click();
+  await expect(main).toContainText("People ride snowmobiles and sleds.");
+  await expect(main).not.toContainText(VENDOR);
+  for (const [hash, text] of [["gallery", "Photographer 300"], ["stats", "Licences"]] as const) {
+    await page.goto(`/#/${hash}`);
+    await expect(main).toContainText(text);
+    await expect(main).not.toContainText(VENDOR);
+  }
 });
 
 test("the Agent and Ask examples are filled in, not sent", async ({ page }) => {
-  const claude: string[] = [];
+  const sent: string[] = [];
   page.on("request", (r) => {
-    if (/\/api\/v1\/(agent|ask)/.test(r.url())) claude.push(r.url());
+    if (/\/api\/v1\/(agent|ask)/.test(r.url())) sent.push(r.url());
   });
   await page.goto("/");
   await page.getByRole("link", { name: /cosy reading corner/ }).click();
@@ -101,7 +113,7 @@ test("the Agent and Ask examples are filled in, not sent", async ({ page }) => {
   await page.getByRole("link", { name: /street markets/ }).click();
   await expect(page.getByRole("searchbox", { name: "Your question" })).toHaveValue(/street markets\?$/);
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeEnabled();
-  expect(claude).toEqual([]);
+  expect(sent).toEqual([]);
 });
 
 test("a large photo is shrunk in the browser before upload", async ({ page }) => {

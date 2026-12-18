@@ -126,10 +126,10 @@ describe("AskPage", () => {
     const claims = screen.getByRole("list", { name: "Claims and the photos they cite" });
     expect(within(claims).getAllByRole("button", { name: /Show photo/ })).toHaveLength(2);
     expect(screen.getByText(/2 cited, outlined/)).toBeTruthy();
-    expect(screen.getByText(/claude-haiku-5-5 · 3\.2 s/)).toBeTruthy();
+    expect(screen.getByText(/“people riding in snow” · 3\.2 s/)).toBeTruthy();
   });
 
-  it("shows the photos without an answer when Claude is unavailable", async () => {
+  it("shows the photos without an answer when the model is unavailable", async () => {
     vi.stubGlobal("fetch", async () =>
       json({
         answer: "",
@@ -173,9 +173,7 @@ describe("Landing page", () => {
     });
     const user = userEvent.setup();
     page();
-    await user.click(screen.getByText("Options"));
     await user.selectOptions(screen.getByRole("combobox", { name: "Colour" }), "red");
-    expect(screen.getByText("Options (1 on)")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: SEARCHES[1]! }));
     expect(heading()).toBeTruthy(); // still there while a cold service starts
     answer(json({ results: [hit(1)], timings_ms: {}, understanding: null }));

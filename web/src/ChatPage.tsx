@@ -54,7 +54,7 @@ function AssistantTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
         <p className="meta">
           {info.source === "fallback"
             ? `Plain search instead of the agent (${info.error ?? "unavailable"})`
-            : `${info.model} · ${info.model_calls} model calls · ${(info.latency_ms / 1000).toFixed(1)} s · $${info.cost_usd.toFixed(4)}`}
+            : `${info.model_calls} model calls · ${(info.latency_ms / 1000).toFixed(1)} s · $${info.cost_usd.toFixed(4)}`}
         </p>
       )}
       {turn.results && turn.results.length > 0 && (latest ? <Results images={turn.results} numbered /> : (
@@ -121,7 +121,7 @@ export function ChatPage({ initial = "" }: { initial?: string }) {
   return (
     <section className="chat" aria-label="Search agent">
       <p className="intro">
-        Describe what you are after and refine it over several messages. The agent (Claude) searches the
+        Describe what you are after and refine it over several messages. The AI agent searches the
         collection with the same tools as the search page and says what it did. It cannot see the photos,
         only their labels. Conversations are not stored.
       </p>

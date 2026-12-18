@@ -117,9 +117,9 @@ export function Showcase() {
           ))}
         </ul>
       </section>
-      <section aria-labelledby="claude-title">
-        <h3 id="claude-title" className="subhead">Go further with Claude</h3>
-        <ul className="try-claude">
+      <section aria-labelledby="ai-title">
+        <h3 id="ai-title" className="subhead">Go further with AI</h3>
+        <ul className="try-ai">
           <li>
             Refine a search in conversation:{" "}
             <a href={`#/agent?${new URLSearchParams({ q: AGENT_EXAMPLE })}`}>“{AGENT_EXAMPLE}”</a>

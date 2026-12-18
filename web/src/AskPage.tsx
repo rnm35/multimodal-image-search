@@ -66,7 +66,7 @@ export function AskPage({ initial = "" }: { initial?: string }) {
   return (
     <section aria-label="Ask the collection">
       <p className="intro">
-        Ask a question about what the photos show. Claude answers only from the photos a search for it
+        Ask a question about what the photos show. An AI model answers only from the photos a search for it
         finds, and every claim cites the photos it comes from. When they don’t answer the question, it
         says so instead of guessing. It never identifies people.
       </p>
@@ -119,7 +119,7 @@ export function AskPage({ initial = "" }: { initial?: string }) {
               Searched for “{info.search_text}”
               {info.exclude.length ? `, without ${info.exclude.join("; ")}` : ""}
               {info.source !== "fallback" &&
-                ` · ${info.model} · ${((Object.values(info.latency_ms).reduce((a, b) => a + b, 0)) / 1000).toFixed(1)} s · $${info.cost_usd.toFixed(4)}`}
+                ` · ${((Object.values(info.latency_ms).reduce((a, b) => a + b, 0)) / 1000).toFixed(1)} s · $${info.cost_usd.toFixed(4)}`}
             </p>
           </article>
           <h2 className="subhead">The photos the answer was read from{cited.size ? ` (${cited.size} cited, outlined)` : ""}</h2>

@@ -75,7 +75,7 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
       if (error instanceof ApiError && error.code === "no_understanding") {
         setOffered((o) => ({ ...o, understand: false }));
         setUnderstand(false);
-        setStatus({ kind: "error", text: "Claude rewriting is not available here; search again." });
+        setStatus({ kind: "error", text: "AI rewriting is not available here; search again." });
         return false;
       }
       setStatus({ kind: "error", text: error instanceof Error ? error.message : String(error) });
@@ -139,8 +139,6 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
   }
 
   const busy = status.kind === "busy";
-  // Shown on the closed Options section, so a filter left on is never a surprise.
-  const active = [filters.colour, filters.category, !photo && hybrid, !photo && understand].filter(Boolean).length;
   // The landing content stays until there are results, so a cold start never shows a blank page.
   const landing = results === null;
   return (
@@ -183,58 +181,22 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
               </button>
             </>
           )}
-          <details className="search-options">
-            <summary>Options{active > 0 && ` (${active} on)`}</summary>
-            {!photo && (offered.hybrid || offered.understand) && (
-              <div className="row options">
-                {offered.hybrid && (
-                  <label title="Also match the words against the photos' Open Images labels. Helps long, detailed descriptions.">
-                    <input type="checkbox" checked={hybrid} onChange={(e) => setHybrid(e.target.checked)} />{" "}
-                    Match labels too
-                  </label>
-                )}
-                {offered.understand && (
-                  <label title="Claude rewrites conversational queries and negations (“a cat that is not black”) into a plain description first.">
-                    <input
-                      type="checkbox"
-                      checked={understand}
-                      onChange={(e) => setUnderstand(e.target.checked)}
-                    />{" "}
-                    Rewrite with Claude
-                  </label>
-                )}
-              </div>
-            )}
-            <div className="row options">
-              <label>
-                Colour{" "}
-                <select
-                  value={filters.colour ?? ""}
-                  onChange={(e) => setFilters({ ...filters, colour: e.target.value || undefined })}
-                >
-                  <option value="">any</option>
-                  {COLOURS.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Category{" "}
-                <select
-                  value={filters.category ?? ""}
-                  onChange={(e) => setFilters({ ...filters, category: e.target.value || undefined })}
-                >
-                  <option value="">any</option>
-                  {categories.map((c) => (
-                    <option key={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" className="secondary" onClick={onBrowse} disabled={busy}>
-                Browse
-              </button>
-            </div>
-          </details>
+          {!photo && offered.hybrid && (
+            <label title="Also match the words against the photos' Open Images labels. Helps long, detailed descriptions.">
+              <input type="checkbox" checked={hybrid} onChange={(e) => setHybrid(e.target.checked)} />{" "}
+              Match labels too
+            </label>
+          )}
+          {!photo && offered.understand && (
+            <label title="AI rewrites conversational queries and negations (“a cat that is not black”) into a plain description first.">
+              <input
+                type="checkbox"
+                checked={understand}
+                onChange={(e) => setUnderstand(e.target.checked)}
+              />{" "}
+              Rewrite with AI
+            </label>
+          )}
         </div>
         {photo && preview && (
           <div className="row photo">
@@ -256,6 +218,35 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
             )}
           </div>
         )}
+        <div className="row options">
+          <label>
+            Colour{" "}
+            <select
+              value={filters.colour ?? ""}
+              onChange={(e) => setFilters({ ...filters, colour: e.target.value || undefined })}
+            >
+              <option value="">any</option>
+              {COLOURS.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Category{" "}
+            <select
+              value={filters.category ?? ""}
+              onChange={(e) => setFilters({ ...filters, category: e.target.value || undefined })}
+            >
+              <option value="">any</option>
+              {categories.map((c) => (
+                <option key={c.name}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="secondary" onClick={onBrowse} disabled={busy}>
+            Browse
+          </button>
+        </div>
       </form>
       {captionText && <p className="note">{captionText}</p>}
       <p ref={statusLine} tabIndex={-1} className={`status ${status.kind}`} role="status" aria-live="polite">
