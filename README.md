@@ -45,7 +45,33 @@ number below is measured, and the scripts and raw results are in the repository:
   6-core machine serves about 10.6 uploads/s or 30 text searches/s without stalls. ARM
   (Graviton) gave identical results but cost more per search, so it stays on x86.
 
-Still to come: CI/CD, security and the full deployment (Phase 8).
+Still to come: deploying from CI.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser([Browser]) --> worker[Cloudflare Worker<br/>page, assets and search cache]
+    mcp([MCP client]) --> mcpserver[MCP server] --> worker
+    worker --> router[Lambda: router<br/>SigLIP 2 ONNX, metadata,<br/>colour, category, label indexes]
+    router --> shard0[Lambda: shard 0<br/>HNSW, 495k photos]
+    router --> shard1[Lambda: shard 1<br/>HNSW, 495k photos]
+    router -. agent, Ask, rewriting .-> claude[Claude API]
+    router -.-> spend[(DynamoDB<br/>daily spend)]
+    browser --> cdn[CloudFront + S3<br/>thumbnails]
+```
+
+- **A search:** the Worker answers repeated searches and the page from Cloudflare's cache.
+  Otherwise the router encodes the query, asks both shards in parallel for their top
+  results, merges them, and adds the metadata.
+- **The Claude features** run in the router, behind a daily spend cap kept in DynamoDB. Any
+  failure falls back to a plain search.
+- **The corpus** (metadata, indexes, thumbnails) is built offline. It ships as a layer of the
+  container image, so a cold function has everything locally; thumbnails are served from S3
+  through CloudFront.
+- **Everything on AWS is in Terraform** ([`infra/`](infra)), including monitoring
+  ([`infra/spike/monitoring.tf`](infra/spike/monitoring.tf)). The threat model is in
+  [`SECURITY.md`](SECURITY.md).
 
 ## Quick start
 
@@ -1120,6 +1146,49 @@ fresh start forcing new environments for every function involved
 - Encoding time depends on the Lambda host (84-179 ms medians across router environments,
   and 103-180 ms for the single function), not on the split.
 
+## Costs
+
+Compute per 1,000 warm searches, from the median times measured on Lambda and the functions'
+memory ([`scripts/cost_estimate.py`](scripts/cost_estimate.py), results in
+[`eval/aws/cost.json`](eval/aws/cost.json)). Each shard is charged its whole round trip from the
+router, so these are slight over-estimates.
+
+| Per 1,000 | Cost | From |
+|---|---:|---|
+| Text searches | $0.011 | 0.64 GB-s each: router 187 ms at 3 GB, two shard calls at 2 GB |
+| Image searches | $0.026 | 1.54 GB-s each: the image encoder takes 460 ms |
+| Searches answered from the edge cache | $0 | Cloudflare's free plan |
+| Query rewrites with Claude Haiku | $0.03 | [Query understanding](#query-understanding-rewriting-the-query-with-an-llm) |
+| Agent tasks (several turns each) | $0.48 | [Conversational search agent](#conversational-search-agent) |
+| Questions answered with citations | $0.28 | [Questions about the collection](#questions-about-the-collection-multimodal-rag) |
+
+- **Idle costs nothing in compute.** Lambda bills per request, and its free tier (400,000
+  GB-s a month) covers about 600,000 text searches. The 5-minute keep-warm ping is about 8,600
+  requests a month, each of which also wakes both shards.
+- **Claude is capped** at $1 a day for all three features together. Past that, search carries
+  on without them.
+- **Storage** (the container image in ECR, the thumbnails in S3) is billed per GB-month, and is
+  the main fixed cost at this traffic.
+
+## Limitations
+
+- **Cold starts.** After a long idle, the first search can take up to about 40 s while Lambda
+  reads the model weights from the image. The keep-warm ping makes this rare, but it does not
+  remove it.
+- **Landmarks.** SigLIP 2 is strong at text search but weaker at matching the same building in
+  a different photo: 36.1 mAP on Revisited Oxford (medium) against DINOv2's 62.2. DINOv2
+  cannot search by text, so the service uses SigLIP 2 for both
+  ([`eval/RESULTS.md`](eval/RESULTS.md), and the Evaluation page).
+- **Labels need the corpus.** Hybrid search and the agent's label checks use Open Images'
+  labels, which a photo added without labels does not have; it is found by its vector alone.
+- **Updates on Lambda need a new image.** The running service can switch to a new index
+  version without stopping, but on Lambda the corpus is part of the image, so adding photos
+  means a rebuild and a deploy.
+- **Claude features are judged on small sets:** 30 agent tasks and 50 questions, which show
+  large effects reliably but not small ones.
+- **No per-visitor rate limit,** and the Lambda Function URL is public. See the accepted risks
+  in [`SECURITY.md`](SECURITY.md).
+
 ## Development
 
 ```bash
@@ -1128,6 +1197,10 @@ uv run pyright                 # strict mode
 uv run pytest                  # fast suite: deterministic fake encoders, no downloads
 uv run pytest -m models        # real model checks (~3 GB download on first run)
 ```
+
+The suite includes property-based tests (Hypothesis) for the metrics and indexes and about
+450 fuzzed API requests a run, and CI fails below 85% coverage. A separate CI job audits the
+dependencies (`pip-audit`, `npm audit`) and keeps SBOMs; see [`SECURITY.md`](SECURITY.md).
 
 The web app (Node 22):
 
@@ -1175,7 +1248,8 @@ tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)
 infra/           Terraform: bootstrap (state, GitHub OIDC) and the deploy spike
 scripts/         benchmarks, evaluation (hybrid search, LLM relevance judging) and packaging
-eval/            committed benchmark results, the labelled query set and its judgements
+eval/            committed benchmark results, the labelled query set and its judgements,
+                 the quality-gate fixture and the recorded Claude conversations
 docs/            charts used in this README
 tools/           one-off scripts (reproducing the MSc defects)
 ```

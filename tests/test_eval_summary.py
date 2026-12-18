@@ -8,6 +8,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -55,3 +57,25 @@ def test_headline_numbers() -> None:
     assert rows["siglip2-vit-b-16-vocab8"]["coco_t2i_r10"]["value"] == 84.6
     assert summary["queries"]["rows"][0]["all"]["ndcg10"] == 0.908
     assert summary["ann"]["served"]["recall"] == 0.972
+
+
+def test_cost_estimate_is_fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """eval/aws/cost.json (quoted in the README's Costs table) matches its sources."""
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "cost_estimate", root / "scripts" / "cost_estimate.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    committed = json.loads((root / "eval" / "aws" / "cost.json").read_text(encoding="utf-8"))
+    out = tmp_path / "aws"
+    out.mkdir()
+    for name in ("request-stats-4765e71.json", "lambda-1m-shards2.json", "arm64-vs-x86.json"):
+        (out / name).write_bytes((root / "eval" / "aws" / name).read_bytes())
+    monkeypatch.setattr(module, "AWS", out)
+    module.main()
+    assert json.loads((out / "cost.json").read_text(encoding="utf-8")) == committed
+    assert committed["text_search"]["usd_per_1000"] == pytest.approx(0.011, abs=0.001)
+    assert committed["image_search"]["usd_per_1000"] == pytest.approx(0.026, abs=0.001)

@@ -1,0 +1,28 @@
+{
+ "sources": [
+  "eval/aws/request-stats-4765e71.json",
+  "eval/aws/lambda-1m-shards2.json",
+  "eval/aws/arm64-vs-x86.json"
+ ],
+ "price_per_gb_s_usd": 1.66667e-05,
+ "price_per_request_usd": 2.0000000000000002e-07,
+ "method": "median in-app time x memory for the router; each shard charged its median round trip from the router (an over-estimate); three invocations per search",
+ "text_search": {
+  "router_ms": 186.6,
+  "shard_call_ms": [
+   23.7,
+   22.8
+  ],
+  "gb_seconds": 0.6411,
+  "usd_per_1000": 0.0113
+ },
+ "image_search": {
+  "router_ms": 494.8,
+  "shard_call_ms": [
+   23.2,
+   22.2
+  ],
+  "gb_seconds": 1.5443,
+  "usd_per_1000": 0.0263
+ }
+}
