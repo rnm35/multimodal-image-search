@@ -8,3 +8,5 @@
 web/node_modules
 apps/api/web
 **/__pycache__
+web/test-results
+web/playwright-report

@@ -40,3 +40,5 @@ eval/rag/*-batch.json
 web/node_modules/
 apps/api/web/
 web/*.tsbuildinfo
+web/test-results/
+web/playwright-report/

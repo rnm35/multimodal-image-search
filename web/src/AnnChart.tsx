@@ -59,7 +59,7 @@ export function AnnChart({ series, exact }: { series: AnnSeries[]; exact: AnnPoi
   }
   const endY = new Map(ends.map((e) => [e.i, e.y]));
   return (
-    <figure className="viz">
+    <figure className="viz" tabIndex={0} aria-label="Index chart (scrolls sideways on narrow screens)">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="ann-title ann-desc" onMouseLeave={() => setHover(null)}>
         <title id="ann-title">Recall@10 against median search time, by index type, 985,432 vectors</title>
         <desc id="ann-desc">

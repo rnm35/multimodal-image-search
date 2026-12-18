@@ -14,6 +14,15 @@ function Source({ path, children }: { path: string; children?: ReactNode }) {
   );
 }
 
+/** A table that may scroll sideways on a phone: focusable, so it can be scrolled by keyboard. */
+function Scroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
+}
+
 function Num({ cell, best }: { cell: Cell; best?: boolean }) {
   if (!cell) return <td className="num muted">–</td>;
   return (
@@ -61,7 +70,7 @@ export function EvalPage() {
           {models.rows[0]!.holidays_map!.value.toFixed(1)} to {models.rows[5]!.holidays_map!.value.toFixed(1)} and adds
           text search. DINOv2 is stronger on landmarks but cannot search by text, so SigLIP 2 is served.
         </p>
-        <div className="table-wrap">
+        <Scroll label="Embedding models table">
           <table className="data">
             <thead>
               <tr>
@@ -84,7 +93,7 @@ export function EvalPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroll>
         <p className="note-small">ROxford and RParis: medium protocol. Best in each column in bold. Photo-only sets have no text score.</p>
       </section>
 
@@ -98,7 +107,7 @@ export function EvalPage() {
         <AnnChart series={series} exact={exact} />
         <details>
           <summary>Every point as a table</summary>
-          <div className="table-wrap">
+          <Scroll label="Every index setting">
             <table className="data">
               <thead>
                 <tr>
@@ -123,7 +132,7 @@ export function EvalPage() {
                 )}
               </tbody>
             </table>
-          </div>
+          </Scroll>
         </details>
         <p className="note-small">
           <Source path={ann.source} /> · <Source path={served.source} />
@@ -136,7 +145,7 @@ export function EvalPage() {
           {queries.queries} queries, half vague and half specific, each result graded by Claude against a rubric checked
           by hand. Rewriting the query with Claude Haiku helps vague queries most.
         </p>
-        <div className="table-wrap">
+        <Scroll label="Judged search quality table">
           <table className="data">
             <thead>
               <tr>
@@ -159,7 +168,7 @@ export function EvalPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroll>
         <p className="note-small">
           On {hybrid.queries.toLocaleString("en-GB")} long descriptions (Localized Narratives), fusing label matches with
           the vectors lifts recall@10 from {f3(hybrid.vector_r10)} to {f3(hybrid.hybrid_r10)}; on short queries above it

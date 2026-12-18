@@ -15,7 +15,8 @@ import { Results } from "./Results";
 
 type Status = { kind: "idle" | "busy" | "error" | "done"; text: string };
 
-function describe(response: SearchResponse): string {
+/** The status line under the search box: counts, timings, and what was searched for. */
+export function describe(response: SearchResponse): string {
   const n = `${response.results.length} results`;
   const timings = Object.entries(response.timings_ms)
     .map(([name, ms]) => `${name} ${ms.toFixed(0)} ms`)

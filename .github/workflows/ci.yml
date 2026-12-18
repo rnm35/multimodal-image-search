@@ -29,6 +29,36 @@ jobs:
       - name: Tests
         run: uv run pytest --cov=imgsearch --cov=apps --cov-report=term
 
+  web:
+    # The React app: type check, unit tests (Vitest), then browser tests with axe-core
+    # accessibility checks (Playwright, Chromium, desktop and 375 px) against a mocked API.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npx tsc -b
+      - name: Unit tests
+        run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
   model-tests:
     # Real model weights (~3 GB), cached between runs.
     runs-on: ubuntu-24.04

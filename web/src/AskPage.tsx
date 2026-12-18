@@ -15,8 +15,8 @@ function Cited({ ids, byId, onShow }: { ids: number[]; byId: Map<number, Hit>; o
         const hit = byId.get(id);
         if (!hit) return null;
         return (
-          <button key={id} type="button" className="cite" onClick={() => onShow(id)} title={`Show photo #${id}`}>
-            <img src={hit.thumbnail_url} alt={`Photo #${id}`} width={40} height={40} />
+          <button key={id} type="button" className="cite" onClick={() => onShow(id)} aria-label={`Show photo #${id}`} title={`Show photo #${id}`}>
+            <img src={hit.thumbnail_url} alt="" width={40} height={40} />
           </button>
         );
       })}
