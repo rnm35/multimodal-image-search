@@ -11,11 +11,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import settings
 from PIL import Image
 
 from imgsearch.corpus import CorpusPaths, ingest_folder
 from imgsearch.encoders.base import Vectors, l2_normalise
 from imgsearch.search import SearchService
+
+# Generated-input tests (tests/test_properties.py): no per-example deadline, since
+# coverage and slow CI machines make timings meaningless; failures print a replay blob.
+settings.register_profile("default", deadline=None, print_blob=True)
+settings.load_profile("default")
 
 COLOURS: dict[str, tuple[int, int, int]] = {
     "red": (220, 30, 30),

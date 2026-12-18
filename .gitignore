@@ -42,3 +42,4 @@ apps/api/web/
 web/*.tsbuildinfo
 web/test-results/
 web/playwright-report/
+.hypothesis/

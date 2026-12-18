@@ -32,6 +32,7 @@ dev = [
     "ruff==0.17.6",
     "pyright==1.1.414",
     "locust==2.47.0",
+    "hypothesis==6.170.17",
 ]
 integrations = [
     "langchain-core==1.8.4",
@@ -99,3 +100,9 @@ reportMissingTypeStubs = false
 testpaths = ["tests"]
 addopts = "-ra --strict-markers -m 'not models'"
 markers = ["models: downloads and runs the real ML models (slow; run with -m models)"]
+
+[tool.coverage.report]
+# The fast suite measures 87%. The rest is code that needs the real models (encoders, the
+# ONNX export), which the model-tests CI job runs instead. CI fails below this floor.
+fail_under = 85
+skip_covered = true
