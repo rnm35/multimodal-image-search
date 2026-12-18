@@ -1139,6 +1139,19 @@ npx playwright install chromium && npm run e2e   # browser tests with axe-core
 npm run build                  # into apps/api/web, which the API serves at /
 ```
 
+**Claude in CI, without a key.** Seven real conversations with the agent and the Q&A (a
+follow-up, a negation, "more like the first one", a refusal and two injection attempts) are
+recorded in [`eval/cassettes`](eval/cassettes) with every request, response and search
+call, by [`scripts/record_cassettes.py`](scripts/record_cassettes.py) (about $0.002 with
+Haiku). CI replays them through the real code: it must send exactly the recorded requests
+and reach the same replies, photos, citations and costs. Changing a prompt, a tool, a schema
+or what the tools return fails the build until the cassettes are recorded again.
+
+**Retrieval quality gate.** A 5.7 MB fixture of 2,000 COCO test images and captions,
+embedded by the served model, is searched with the service's own index code on every push.
+The build fails if Recall@10 falls more than a point below its baseline (92.15) or the
+served HNSW index finds less than 95% of the exact top 10 (0.995 now).
+
 The fast suite includes a regression test for each defect found in the MSc version:
 
 - the index was reloaded or rebuilt on every query;
