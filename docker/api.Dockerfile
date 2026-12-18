@@ -45,6 +45,11 @@ RUN npx tsc -b && npx vite build --outDir /out
 
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS runtime
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+# Debian security fixes land before the base image is rebuilt; the image scan in CI
+# fails on fixable high findings, so install them here.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
