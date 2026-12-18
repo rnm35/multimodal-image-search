@@ -132,6 +132,11 @@ returns, and the photo labels it reads.
 - *Expensive requests.* `k` is capped, queries are limited to 300 characters and exclusions to a
   few phrases, and uploads are limited in bytes and pixels. Repeated searches and the page are
   answered from Cloudflare's cache.
+- *Flooding the API.* A Cloudflare rate-limiting rule blocks an IP that sends more than 20
+  requests to `/api/` in 10 seconds, for 10 seconds (configured in the dashboard, not in this
+  repository). Because only the Worker may call the API (see Spoofing), the rule cannot be
+  bypassed through the Function URL. Measured: of 45 parallel requests from one address, 15
+  were refused with 429, while the page stayed available.
 - *Crashing the server with odd input.* About 450 generated requests a run (uploads, query
   strings, agent bodies) must each get a success or a client error, never a 5xx
   (`tests/test_properties.py`).
@@ -181,10 +186,12 @@ returns, and the photo labels it reads.
   the router caches the secret until its next cold start, so a rotation means a short window of
   403s. The CloudFront route in `infra/spike/domain.tf` cannot send the secret without putting it
   in Terraform state, so it is unused while the Worker serves the domain.
-- **No per-visitor rate limit.** Lambda concurrency is not reserved (new accounts cannot reserve
-  it), so heavy traffic raises the bill rather than being refused. Mitigations: the edge cache,
-  the Claude spend cap, and alarms on errors, throttling, Claude spend and the monthly bill
-  (`infra/spike/monitoring.tf`). A Cloudflare rate-limiting rule is the recommended next step.
+- **The rate limit is per IP and coarse.** The free plan allows one rule with a 10-second window,
+  counted at each Cloudflare location, so many addresses (a botnet) or a slow steady stream get
+  through. Lambda concurrency is not reserved (new accounts cannot reserve it), so that traffic
+  raises the bill rather than being refused. Mitigations: the edge cache, the Claude spend cap,
+  and alarms on errors, throttling, Claude spend and the monthly bill
+  (`infra/spike/monitoring.tf`).
 - **One shared Claude cap.** Someone can spend the day's Claude budget and turn the Claude
   features off for everyone until midnight UTC. The spend is bounded, and search keeps working.
 - **Injection is reduced, not solved.** Two known rewriter cases search for the attacker's words
