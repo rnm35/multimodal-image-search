@@ -36,6 +36,7 @@ dev = [
 integrations = [
     "langchain-core==1.8.4",
     "llama-index-core==0.14.26",
+    "mcp==2.3.0",
 ]
 # PyTorch models: benchmarking and ONNX export. Serving runs on onnxruntime alone.
 models = [
