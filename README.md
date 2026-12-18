@@ -1186,8 +1186,8 @@ router, so these are slight over-estimates.
   means a rebuild and a deploy.
 - **Claude features are judged on small sets:** 30 agent tasks and 50 questions, which show
   large effects reliably but not small ones.
-- **No per-visitor rate limit,** and the Lambda Function URL is public. See the accepted risks
-  in [`SECURITY.md`](SECURITY.md).
+- **No per-visitor rate limit** in the app; only the Cloudflare Worker may call the API, so the
+  edge is where traffic is limited. See the accepted risks in [`SECURITY.md`](SECURITY.md).
 
 ## Development
 

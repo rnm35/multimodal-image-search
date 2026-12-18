@@ -67,6 +67,14 @@ returns, and the photo labels it reads.
 
 **Spoofing**
 
+- *Calling the API directly, skipping Cloudflare.* The Function URL has to be public (Lambda
+  offers no allow-list for it), so the router refuses any request without the shared secret the
+  Worker sends in `x-origin-auth` (403 `forbidden`). The secret is an SSM SecureString, never in
+  the image or Terraform state; the router reads it on first use, compares in constant time and
+  refuses everything if it cannot read it. Only `/healthz`, which the Lambda adapter calls from
+  inside the function, stays open. The Worker drops any `x-origin-auth` a visitor sends. Tests:
+  `test_origin_secret_refuses_requests_that_skip_the_edge`,
+  `test_origin_secret_is_read_once_and_fails_closed`.
 - *Calling the shards or the caption function directly.* They have no public URL; only the
   router's role may invoke them (`infra/spike/main.tf`, `caption.tf`: `lambda:InvokeFunction`
   on those functions only).
@@ -162,15 +170,17 @@ returns, and the photo labels it reads.
 - Upload size was checked only after the body had been received. Lambda's 6 MB payload limit
   covered the deployed site, but a self-hosted server would accept any size first. Requests
   declaring more than the upload limit are now refused before reading.
+- The public Function URL let anyone skip the Cloudflare cache, and with it the cost
+  protection the cache gives. Only the Worker can call the API now (see Spoofing).
 - Security headers and a Content-Security-Policy were missing. They are added, and the browser
   tests run under the policy.
 
 ### Accepted risks
 
-- **The Function URL is public** (`authorization_type = "NONE"`), so requests can skip the
-  Cloudflare cache. The CloudFront distribution in front of it exists for the custom domain, not
-  as a gate. A shared secret header from the Worker, checked by the app, would close this; it
-  needs a Cloudflare change and is left for now.
+- **Rotating the origin secret drops requests briefly.** The Worker and SSM change separately and
+  the router caches the secret until its next cold start, so a rotation means a short window of
+  403s. The CloudFront route in `infra/spike/domain.tf` cannot send the secret without putting it
+  in Terraform state, so it is unused while the Worker serves the domain.
 - **No per-visitor rate limit.** Lambda concurrency is not reserved (new accounts cannot reserve
   it), so heavy traffic raises the bill rather than being refused. Mitigations: the edge cache,
   the Claude spend cap, and alarms on errors, throttling, Claude spend and the monthly bill
