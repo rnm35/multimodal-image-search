@@ -1,0 +1,24 @@
+# Accepted Terraform findings from the Trivy misconfiguration scan (CI, terraform job).
+# Each is scoped to the file it was found in, so the same issue anywhere new still fails.
+misconfigurations:
+  - id: AWS-0132
+    paths:
+      - "spike/corpus.tf"
+    statement: >-
+      The corpus bucket holds CC BY photos' thumbnails and the public index. It is encrypted
+      at rest with SSE-S3 and readable only by CloudFront. A customer managed KMS key would
+      add a monthly key charge and KMS requests on thumbnail reads, and protect nothing secret.
+  - id: AWS-0132
+    paths:
+      - "bootstrap/main.tf"
+    statement: >-
+      The Terraform state bucket is private, versioned, blocks public access and is encrypted
+      with SSE-S3. It holds no credentials (the API key is in SSM), though it does hold the
+      alert email address. A customer managed key would add cost without a new boundary.
+  - id: AWS-0011
+    paths:
+      - "spike/corpus.tf"
+    statement: >-
+      No AWS WAF on CloudFront: Cloudflare sits in front of the site, and a WAF web ACL costs
+      more per month than the whole deployment. Abuse is bounded by the Claude spend cap and
+      the alarms; a Cloudflare rate-limiting rule is the planned control (SECURITY.md).
