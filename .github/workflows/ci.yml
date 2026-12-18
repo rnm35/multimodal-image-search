@@ -28,6 +28,8 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest --cov=imgsearch --cov=apps --cov-report=term
+      - name: Quality gate (COCO retrieval on the committed fixture)
+        run: uv run python -m imgsearch.eval.gate
 
   web:
     # The React app: type check, unit tests (Vitest), then browser tests with axe-core

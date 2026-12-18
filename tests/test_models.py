@@ -184,7 +184,22 @@ def test_onnx_export_matches_pytorch(tmp_path: Path) -> None:
     background = Siglip2OnnxEncoder(small)
     background.load_rest_in_background().join(60)
     assert background.loaded == ["image", "text"]
+    # CI's quality gate runs on stored caption vectors from the served (8-bit vocabulary)
+    # model; this export must still produce them, or the gate is testing a stale model.
+    fixture_texts, fixture_vectors = _gate_texts()
+    gate_cos = (background.encode_texts(fixture_texts) * fixture_vectors).sum(axis=1)
+    assert gate_cos.min() > 0.99
     del background
+
+
+def _gate_texts() -> tuple[list[str], np.ndarray]:
+    import json
+
+    from imgsearch.eval import gate
+
+    texts = json.loads(gate.FIXTURE.with_suffix(".json").read_text(encoding="utf-8"))["texts"]
+    _, captions = gate.load()
+    return texts, captions[: len(texts)]
 
 
 def test_blip_onnx_captions_match_pytorch(tmp_path: Path) -> None:
