@@ -33,6 +33,7 @@ dev = [
     "pyright==1.1.414",
     "locust==2.47.0",
     "hypothesis==6.170.17",
+    "pip-audit==2.10.1",
 ]
 integrations = [
     "langchain-core==1.8.4",

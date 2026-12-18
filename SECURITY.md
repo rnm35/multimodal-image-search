@@ -111,6 +111,24 @@ returns, and the photo labels it reads.
 - The agent's tools are read-only, and the MCP server's tools are marked read-only and checked
   against their token's scopes.
 
+### Supply chain
+
+- **Pinned dependencies.** Python packages are locked with versions and hashes (`uv.lock`), npm
+  packages are pinned exactly (`web/package-lock.json`), and the SigLIP 2 weights are pinned by
+  SHA-256. Every GitHub Action is pinned to a commit SHA, not a movable tag.
+- **Audits on every push** (the `audit` CI job). `pip-audit` checks the runtime dependencies the
+  image installs, with no exceptions, then every group. Four advisories in `orjson` 3.13.0 are
+  ignored there, by id: it comes in only through LangChain in the integrations group, it is not
+  in the image, and no fixed release exists yet. `npm audit` checks the web app. PyTorch comes
+  from its own index, which `pip-audit` cannot check; it is used only to export the model at
+  build time.
+- **SBOMs.** CycloneDX SBOMs of the Python runtime and the web app are kept with every CI run,
+  and one of the whole image with every image build.
+- **The image.** Trivy scans each build and fails it on a fixable critical or high finding (a
+  build can be set to report only). Each image tarball gets a signed build provenance
+  attestation (Sigstore, through GitHub); `gh attestation verify image.tar.gz -R
+  rnm35/multimodal-image-search` checks a downloaded image came from this repository's workflow.
+
 ### Found and fixed in this review
 
 - Agent request bodies were checked only after parsing, with no limit on the number of
