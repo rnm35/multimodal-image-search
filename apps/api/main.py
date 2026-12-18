@@ -89,13 +89,33 @@ class AskSetupError(AskUnavailableError):
 log = logging.getLogger("imgsearch.api")
 
 
+class LogFormatter(logging.Formatter):
+    """Structured records (a JSON object as the message) go out as one JSON line with the
+    level and logger added, so CloudWatch can query them and turn fields such as cost_usd
+    into metrics (infra/spike/monitoring.tf); anything else as `LEVEL logger: message`."""
+
+    def __init__(self) -> None:
+        super().__init__("%(levelname)s %(name)s: %(message)s")
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage()
+        if message.startswith("{") and not record.exc_info:
+            try:
+                fields = json.loads(message)
+            except ValueError:
+                fields = None
+            if isinstance(fields, dict):
+                return json.dumps({"level": record.levelname, "logger": record.name, **fields})
+        return super().format(record)
+
+
 def _log_to_stderr() -> None:
     """Show this package's INFO records (uvicorn only configures its own loggers); on Lambda
     they go to CloudWatch, where the JSON ones can be queried with Logs Insights."""
     package = logging.getLogger("imgsearch")
     if not package.handlers and not logging.getLogger().handlers:
         handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        handler.setFormatter(LogFormatter())
         package.addHandler(handler)
         package.setLevel(logging.INFO)
         package.propagate = False

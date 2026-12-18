@@ -330,3 +330,21 @@ def test_agent_requests_are_bounded_while_parsing(corpus: Corpus) -> None:
             res = c.post("/api/v1/agent", json={"messages": messages})
             assert res.status_code == 422, messages[0]
             assert res.json()["error"]["code"] == "validation_error"
+
+
+def test_structured_records_are_logged_as_json_lines() -> None:
+    from apps.api.main import LogFormatter
+
+    def line(message: str) -> str:
+        record = logging.LogRecord("imgsearch.api", logging.INFO, __file__, 1, message, None, None)
+        return LogFormatter().format(record)
+
+    record = json.loads(line('{"event": "search_agent", "cost_usd": 0.0004}'))
+    assert record == {
+        "level": "INFO",
+        "logger": "imgsearch.api",
+        "event": "search_agent",
+        "cost_usd": 0.0004,
+    }
+    assert line("loaded 5 images") == "INFO imgsearch.api: loaded 5 images"
+    assert line("{not json") == "INFO imgsearch.api: {not json"

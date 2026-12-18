@@ -147,8 +147,8 @@ returns, and the photo labels it reads.
   needs a Cloudflare change and is left for now.
 - **No per-visitor rate limit.** Lambda concurrency is not reserved (new accounts cannot reserve
   it), so heavy traffic raises the bill rather than being refused. Mitigations: the edge cache,
-  and the Claude spend cap. A Cloudflare rate-limiting rule and an AWS budget alarm are the
-  recommended next steps.
+  the Claude spend cap, and alarms on errors, throttling, Claude spend and the monthly bill
+  (`infra/spike/monitoring.tf`). A Cloudflare rate-limiting rule is the recommended next step.
 - **One shared Claude cap.** Someone can spend the day's Claude budget and turn the Claude
   features off for everyone until midnight UTC. The spend is bounded, and search keeps working.
 - **Injection is reduced, not solved.** Two known rewriter cases search for the attacker's words
