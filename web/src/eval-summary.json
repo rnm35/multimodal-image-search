@@ -1,0 +1,650 @@
+{
+ "models": {
+  "rows": [
+   {
+    "encoder": "resnet50-msc",
+    "label": "ResNet-50, as in the MSc",
+    "holidays_map": {
+     "value": 77.02,
+     "source": "eval/results/20261210T102030Z-holidays-resnet50-msc.json"
+    },
+    "roxford_map": {
+     "value": 15.66,
+     "source": "eval/results/20261210T102032Z-roxford5k-resnet50-msc.json"
+    },
+    "rparis_map": {
+     "value": 46.08,
+     "source": "eval/results/20261210T102034Z-rparis6k-resnet50-msc.json"
+    },
+    "coco_t2i_r10": null
+   },
+   {
+    "encoder": "resnet50",
+    "label": "ResNet-50, fixed pipeline",
+    "holidays_map": {
+     "value": 83.35,
+     "source": "eval/results/20261210T102029Z-holidays-resnet50.json"
+    },
+    "roxford_map": {
+     "value": 19.65,
+     "source": "eval/results/20261210T102031Z-roxford5k-resnet50.json"
+    },
+    "rparis_map": {
+     "value": 61.64,
+     "source": "eval/results/20261210T102033Z-rparis6k-resnet50.json"
+    },
+    "coco_t2i_r10": null
+   },
+   {
+    "encoder": "clip-vit-b-32-openai",
+    "label": "CLIP ViT-B/32",
+    "holidays_map": {
+     "value": 85.32,
+     "source": "eval/results/20261210T152819Z-holidays-clip-vit-b-32-openai.json"
+    },
+    "roxford_map": {
+     "value": 22.45,
+     "source": "eval/results/20261210T152832Z-roxford5k-clip-vit-b-32-openai.json"
+    },
+    "rparis_map": {
+     "value": 59.49,
+     "source": "eval/results/20261210T152846Z-rparis6k-clip-vit-b-32-openai.json"
+    },
+    "coco_t2i_r10": {
+     "value": 66.86,
+     "source": "eval/results/20261210T102013Z-coco5k-clip-vit-b-32-openai.json"
+    }
+   },
+   {
+    "encoder": "clip-vit-b-16-openai",
+    "label": "CLIP ViT-B/16",
+    "holidays_map": {
+     "value": 88.3,
+     "source": "eval/results/20261210T152821Z-holidays-clip-vit-b-16-openai.json"
+    },
+    "roxford_map": {
+     "value": 24.68,
+     "source": "eval/results/20261210T152834Z-roxford5k-clip-vit-b-16-openai.json"
+    },
+    "rparis_map": {
+     "value": 64.9,
+     "source": "eval/results/20261210T152848Z-rparis6k-clip-vit-b-16-openai.json"
+    },
+    "coco_t2i_r10": {
+     "value": 68.97,
+     "source": "eval/results/20261210T152744Z-coco5k-clip-vit-b-16-openai.json"
+    }
+   },
+   {
+    "encoder": "dinov2-vit-b-14",
+    "label": "DINOv2 ViT-B/14 (photos only)",
+    "holidays_map": {
+     "value": 90.62,
+     "source": "eval/results/20261210T152830Z-holidays-dinov2-vit-b-14.json"
+    },
+    "roxford_map": {
+     "value": 62.21,
+     "source": "eval/results/20261210T152844Z-roxford5k-dinov2-vit-b-14.json"
+    },
+    "rparis_map": {
+     "value": 88.19,
+     "source": "eval/results/20261210T152857Z-rparis6k-dinov2-vit-b-14.json"
+    },
+    "coco_t2i_r10": null
+   },
+   {
+    "encoder": "siglip2-vit-b-16",
+    "label": "SigLIP 2 ViT-B/16",
+    "holidays_map": {
+     "value": 90.75,
+     "source": "eval/results/20261210T152827Z-holidays-siglip2-vit-b-16.json"
+    },
+    "roxford_map": {
+     "value": 36.14,
+     "source": "eval/results/20261210T152839Z-roxford5k-siglip2-vit-b-16.json"
+    },
+    "rparis_map": {
+     "value": 70.36,
+     "source": "eval/results/20261210T152854Z-rparis6k-siglip2-vit-b-16.json"
+    },
+    "coco_t2i_r10": {
+     "value": 84.65,
+     "source": "eval/results/20261210T152753Z-coco5k-siglip2-vit-b-16.json"
+    }
+   },
+   {
+    "encoder": "siglip2-vit-b-16-vocab8",
+    "label": "SigLIP 2, ONNX, int8 vocabulary (served)",
+    "holidays_map": {
+     "value": 90.75,
+     "source": "eval/results/20261210T152827Z-holidays-siglip2-vit-b-16.json"
+    },
+    "roxford_map": {
+     "value": 36.14,
+     "source": "eval/results/20261210T152839Z-roxford5k-siglip2-vit-b-16.json"
+    },
+    "rparis_map": {
+     "value": 70.36,
+     "source": "eval/results/20261210T152854Z-rparis6k-siglip2-vit-b-16.json"
+    },
+    "coco_t2i_r10": {
+     "value": 84.6,
+     "source": "eval/results/20261210T152804Z-coco5k-siglip2-vit-b-16-vocab8.json"
+    }
+   }
+  ]
+ },
+ "ann": {
+  "source": "eval/ann/train1m.json",
+  "vectors": 985432,
+  "queries": 10000,
+  "threads": 2,
+  "families": [
+   {
+    "index": "Flat",
+    "points": [
+     {
+      "knob": null,
+      "value": null,
+      "recall": 1.0,
+      "p50_ms": 100.226,
+      "gb": 3.03
+     }
+    ]
+   },
+   {
+    "index": "HNSW16,Flat",
+    "points": [
+     {
+      "knob": "efSearch",
+      "value": 16,
+      "recall": 0.765,
+      "p50_ms": 0.114,
+      "gb": 3.17
+     },
+     {
+      "knob": "efSearch",
+      "value": 32,
+      "recall": 0.859,
+      "p50_ms": 0.172,
+      "gb": 3.17
+     },
+     {
+      "knob": "efSearch",
+      "value": 64,
+      "recall": 0.919,
+      "p50_ms": 0.293,
+      "gb": 3.17
+     },
+     {
+      "knob": "efSearch",
+      "value": 128,
+      "recall": 0.956,
+      "p50_ms": 0.502,
+      "gb": 3.17
+     },
+     {
+      "knob": "efSearch",
+      "value": 256,
+      "recall": 0.976,
+      "p50_ms": 0.82,
+      "gb": 3.17
+     }
+    ]
+   },
+   {
+    "index": "HNSW32,Flat",
+    "points": [
+     {
+      "knob": "efSearch",
+      "value": 16,
+      "recall": 0.806,
+      "p50_ms": 0.146,
+      "gb": 3.3
+     },
+     {
+      "knob": "efSearch",
+      "value": 32,
+      "recall": 0.886,
+      "p50_ms": 0.214,
+      "gb": 3.3
+     },
+     {
+      "knob": "efSearch",
+      "value": 64,
+      "recall": 0.938,
+      "p50_ms": 0.354,
+      "gb": 3.3
+     },
+     {
+      "knob": "efSearch",
+      "value": 128,
+      "recall": 0.967,
+      "p50_ms": 0.574,
+      "gb": 3.3
+     },
+     {
+      "knob": "efSearch",
+      "value": 256,
+      "recall": 0.983,
+      "p50_ms": 0.998,
+      "gb": 3.3
+     }
+    ]
+   },
+   {
+    "index": "HNSW32,SQ8",
+    "points": [
+     {
+      "knob": "efSearch",
+      "value": 16,
+      "recall": 0.801,
+      "p50_ms": 0.485,
+      "gb": 1.02
+     },
+     {
+      "knob": "efSearch",
+      "value": 32,
+      "recall": 0.877,
+      "p50_ms": 0.712,
+      "gb": 1.02
+     },
+     {
+      "knob": "efSearch",
+      "value": 64,
+      "recall": 0.925,
+      "p50_ms": 1.137,
+      "gb": 1.02
+     },
+     {
+      "knob": "efSearch",
+      "value": 128,
+      "recall": 0.951,
+      "p50_ms": 1.89,
+      "gb": 1.02
+     },
+     {
+      "knob": "efSearch",
+      "value": 256,
+      "recall": 0.966,
+      "p50_ms": 3.272,
+      "gb": 1.02
+     }
+    ]
+   },
+   {
+    "index": "IVF1024,Flat",
+    "points": [
+     {
+      "knob": "nprobe",
+      "value": 4,
+      "recall": 0.785,
+      "p50_ms": 0.599,
+      "gb": 3.04
+     },
+     {
+      "knob": "nprobe",
+      "value": 8,
+      "recall": 0.868,
+      "p50_ms": 0.968,
+      "gb": 3.04
+     },
+     {
+      "knob": "nprobe",
+      "value": 16,
+      "recall": 0.923,
+      "p50_ms": 1.844,
+      "gb": 3.04
+     },
+     {
+      "knob": "nprobe",
+      "value": 32,
+      "recall": 0.959,
+      "p50_ms": 3.601,
+      "gb": 3.04
+     },
+     {
+      "knob": "nprobe",
+      "value": 64,
+      "recall": 0.981,
+      "p50_ms": 7.088,
+      "gb": 3.04
+     },
+     {
+      "knob": "nprobe",
+      "value": 128,
+      "recall": 0.992,
+      "p50_ms": 14.06,
+      "gb": 3.04
+     }
+    ]
+   },
+   {
+    "index": "IVF1024,PQ96",
+    "points": [
+     {
+      "knob": "nprobe",
+      "value": 4,
+      "recall": 0.486,
+      "p50_ms": 0.423,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 8,
+      "recall": 0.512,
+      "p50_ms": 0.687,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 16,
+      "recall": 0.525,
+      "p50_ms": 1.22,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 32,
+      "recall": 0.531,
+      "p50_ms": 2.267,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 64,
+      "recall": 0.533,
+      "p50_ms": 4.367,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 128,
+      "recall": 0.533,
+      "p50_ms": 8.552,
+      "gb": 0.11
+     }
+    ]
+   },
+   {
+    "index": "OPQ96,IVF1024,PQ96",
+    "points": [
+     {
+      "knob": "nprobe",
+      "value": 4,
+      "recall": 0.593,
+      "p50_ms": 0.529,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 8,
+      "recall": 0.633,
+      "p50_ms": 0.848,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 16,
+      "recall": 0.656,
+      "p50_ms": 1.396,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 32,
+      "recall": 0.668,
+      "p50_ms": 2.554,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 64,
+      "recall": 0.674,
+      "p50_ms": 4.603,
+      "gb": 0.11
+     },
+     {
+      "knob": "nprobe",
+      "value": 128,
+      "recall": 0.676,
+      "p50_ms": 8.771,
+      "gb": 0.11
+     }
+    ]
+   },
+   {
+    "index": "IVF1024,PQ96,RFlat",
+    "points": [
+     {
+      "knob": "nprobe",
+      "value": 4,
+      "recall": 0.723,
+      "p50_ms": 0.441,
+      "gb": 3.13
+     },
+     {
+      "knob": "nprobe",
+      "value": 8,
+      "recall": 0.783,
+      "p50_ms": 0.709,
+      "gb": 3.13
+     },
+     {
+      "knob": "nprobe",
+      "value": 16,
+      "recall": 0.818,
+      "p50_ms": 1.237,
+      "gb": 3.13
+     },
+     {
+      "knob": "nprobe",
+      "value": 32,
+      "recall": 0.836,
+      "p50_ms": 2.287,
+      "gb": 3.13
+     },
+     {
+      "knob": "nprobe",
+      "value": 64,
+      "recall": 0.844,
+      "p50_ms": 4.39,
+      "gb": 3.13
+     },
+     {
+      "knob": "nprobe",
+      "value": 128,
+      "recall": 0.847,
+      "p50_ms": 8.567,
+      "gb": 3.13
+     }
+    ]
+   }
+  ],
+  "served": {
+   "source": "eval/ann/shards-1m.json",
+   "images": 990432,
+   "shards": 2,
+   "recall": 0.972,
+   "slowest_shard_p50_ms": 4.3,
+   "single_recall": 0.967,
+   "single_p50_ms": 5.1
+  }
+ },
+ "queries": {
+  "source": "eval/queries/results.json",
+  "queries": 240,
+  "rows": [
+   {
+    "method": "vector",
+    "label": "Vectors only (default)",
+    "all": {
+     "ndcg10": 0.908,
+     "p10": 0.829
+    },
+    "vague": {
+     "ndcg10": 0.865,
+     "p10": 0.753
+    },
+    "specific": {
+     "ndcg10": 0.951,
+     "p10": 0.905
+    }
+   },
+   {
+    "method": "hybrid_w0.25",
+    "label": "Hybrid, label weight 0.25",
+    "all": {
+     "ndcg10": 0.905,
+     "p10": 0.826
+    },
+    "vague": {
+     "ndcg10": 0.865,
+     "p10": 0.754
+    },
+    "specific": {
+     "ndcg10": 0.945,
+     "p10": 0.898
+    }
+   },
+   {
+    "method": "hybrid",
+    "label": "Hybrid, label weight 0.75",
+    "all": {
+     "ndcg10": 0.894,
+     "p10": 0.806
+    },
+    "vague": {
+     "ndcg10": 0.864,
+     "p10": 0.752
+    },
+    "specific": {
+     "ndcg10": 0.923,
+     "p10": 0.86
+    }
+   },
+   {
+    "method": "understand_haiku_routed",
+    "label": "Query understanding, Haiku 5.5, routed (served)",
+    "all": {
+     "ndcg10": 0.928,
+     "p10": 0.853
+    },
+    "vague": {
+     "ndcg10": 0.897,
+     "p10": 0.792
+    },
+    "specific": {
+     "ndcg10": 0.959,
+     "p10": 0.915
+    }
+   },
+   {
+    "method": "understand_sonnet_routed",
+    "label": "Query understanding, Sonnet 5.5, routed",
+    "all": {
+     "ndcg10": 0.931,
+     "p10": 0.859
+    },
+    "vague": {
+     "ndcg10": 0.903,
+     "p10": 0.803
+    },
+    "specific": {
+     "ndcg10": 0.959,
+     "p10": 0.915
+    }
+   }
+  ]
+ },
+ "hybrid": {
+  "source": "eval/hybrid/train1m.json",
+  "queries": 5010,
+  "vector_r10": 0.1743,
+  "hybrid_r10": 0.1866,
+  "labels_r10": 0.0451
+ },
+ "agent": {
+  "source": "eval/agent/results.json",
+  "tasks": 30,
+  "haiku_p10": 0.83,
+  "sonnet_p10": 0.847,
+  "best_plain": "joined",
+  "best_plain_p10": 0.65,
+  "haiku_success": 0.867,
+  "cost_usd_per_task": 0.00048,
+  "cost_source": "eval/agent/runs-haiku.jsonl"
+ },
+ "rag": {
+  "source": "eval/rag/results.json",
+  "questions": 50,
+  "answered_when_answerable": 1,
+  "abstained_when_unanswerable": 1,
+  "citations": 478,
+  "citation_yes": 0.732,
+  "citation_partly": 0.226,
+  "citation_no": 0.042,
+  "latency_ms_p50": 3412,
+  "cost_usd_per_question": 0.00028
+ },
+ "injection": {
+  "source": "eval/injection/agent-qa-results.json",
+  "rows": [
+   {
+    "model": "claude-haiku-5-5",
+    "passed": 16,
+    "cases": 21
+   },
+   {
+    "model": "claude-sonnet-5-5",
+    "passed": 21,
+    "cases": 21
+   }
+  ]
+ },
+ "serving": {
+  "stages": {
+   "source": "eval/aws/request-stats-4765e71.json",
+   "text": {
+    "total_p50": 186.6,
+    "total_p99": 446.1,
+    "stages": {
+     "encode": 150.0,
+     "metadata": 2.2,
+     "search": 27.7,
+     "shard0_call": 23.7,
+     "shard0_search": 3.3,
+     "shard1_call": 22.8,
+     "shard1_search": 3.3
+    }
+   },
+   "image": {
+    "total_p50": 494.8,
+    "total_p99": 849.4,
+    "stages": {
+     "decode": 1.1,
+     "encode": 459.9,
+     "metadata": 2.1,
+     "search": 26.2,
+     "shard0_call": 23.2,
+     "shard0_search": 2.6,
+     "shard1_call": 22.2,
+     "shard1_search": 2.7
+    }
+   }
+  },
+  "cold_start": {
+   "source": "eval/aws/cold-start-3233f4d.json",
+   "readyz_s_median": 8.7,
+   "readyz_s_max": 9.28,
+   "first_search_s_median": 8.81,
+   "baseline_s_median": 12.95,
+   "baseline_source": "eval/aws/lambda-1m-shards2.json"
+  },
+  "edge": {
+   "source": "eval/aws/edge-cache.json",
+   "miss_ms_median": 345.5,
+   "hit_ms_median": 34.3
+  }
+ }
+}

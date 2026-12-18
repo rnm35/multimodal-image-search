@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Category, categories as loadCategories } from "./api";
 import { AskPage } from "./AskPage";
 import { ChatPage } from "./ChatPage";
+import { EvalPage } from "./EvalPage";
 import { GalleryPage } from "./GalleryPage";
 import { SearchPage } from "./SearchPage";
 import { StatsPage } from "./StatsPage";
@@ -12,6 +13,7 @@ const PAGES = {
   ask: "Ask",
   gallery: "Gallery",
   stats: "Collection",
+  eval: "Evaluation",
 } as const;
 type Page = keyof typeof PAGES;
 
@@ -68,6 +70,7 @@ export function App() {
         {page === "ask" && <AskPage />}
         {page === "gallery" && <GalleryPage categories={categories} />}
         {page === "stats" && <StatsPage />}
+        {page === "eval" && <EvalPage />}
       </main>
       <footer>
         990,432 photos from{" "}
