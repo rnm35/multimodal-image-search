@@ -32,7 +32,11 @@ number below is measured, and the scripts and raw results are in the repository:
   photos, and each claim cites the photos that show it. It answered all 40 answerable
   questions and refused all 10 unanswerable ones, and 4% of citations were judged wrong.
 - **Prompt-injection suites** for the rewriter, the agent and the Q&A, re-checked in CI.
-- **LangChain and LlamaIndex retrievers** over the HTTP API.
+- **LangChain and LlamaIndex retrievers** over the HTTP API, and an **MCP server** so Claude
+  and other AI clients can search the collection as a tool, with scoped tokens.
+- **A React and TypeScript interface** with search, the agent chat, cited answers, the
+  gallery, collection stats and an evaluation page that links every number to its results
+  file. Unit tests, and browser tests on desktop and phone with WCAG 2.2 AA checks, run in CI.
 - **Serving, measured.** A warm text search takes 187 ms inside the app (150 ms of it the
   model), and repeated searches come from Cloudflare's cache in 34 ms instead of 346 ms.
   Fresh starts went from 12.95 s to about 8.8 s at the median, and a 5-minute keep-warm
@@ -40,8 +44,7 @@ number below is measured, and the scripts and raw results are in the repository:
   6-core machine serves about 10.6 uploads/s or 30 text searches/s without stalls. ARM
   (Graviton) gave identical results but cost more per search, so it stays on x86.
 
-Still to come: a React interface with the agent and Q&A (Phase 7), and CI/CD, security and
-the full deployment (Phase 8).
+Still to come: CI/CD, security and the full deployment (Phase 8).
 
 ## Quick start
 
@@ -717,6 +720,36 @@ Haiku judge (yes, partly or no; 1,019 pairs through the Batch API, $0.05).
   a sum) no longer require a search. Under the first checks Haiku passed 4 of 12; the saved
   answers are re-checked in CI, as for the query-understanding suite.
 
+## Web app
+
+[`web/`](web) is a React and TypeScript app (Vite), built into the API's image and served at
+`/`. Its pages:
+
+- **Search:** text, a photo, or both, with a slider between them. Photos are shrunk to
+  640 px in the browser before upload, since the model sees 224 px anyway: a 625 KB photo
+  went up as 46 KB. Colour and category filters, label matching and Claude rewriting are
+  options, and each result credits its author under its licence.
+- **Agent:** a conversation with the search agent. Each reply lists the tools it called
+  ("Searched for “a black dog on a beach at sunset”, without a white dog"), its cost and time,
+  and the photos it found, numbered as its replies refer to them. The whole conversation is
+  sent each turn, so the server stores nothing.
+- **Ask:** a cited answer. Each claim shows thumbnails of the photos it cites, and clicking one
+  scrolls to it among the photos the answer was read from.
+- **Gallery** and **Collection:** the corpus page by page, and its statistics.
+- **Evaluation:** the results in this README, read at build time from the committed files by
+  [`scripts/eval_summary.py`](scripts/eval_summary.py). Every number links to its file, and a
+  test fails if the page's data and the files disagree.
+
+The page and its files are cached at the Cloudflare edge (the files are named by a hash of
+their contents and cached for a year), so a returning visitor gets the whole page even
+while Lambda is starting.
+
+**Tests.** Vitest covers the logic and components in a simulated DOM. Playwright runs every
+page in Chromium at desktop size and at 375 px against a mocked API, so it needs neither AWS
+nor Claude, and checks each page with axe-core against WCAG 2.2 AA. Those checks found two
+problems, both fixed: citation buttons named after their image rather than their action, and
+tables that scroll sideways on a phone but could not be reached by keyboard.
+
 ## LangChain and LlamaIndex retrievers
 
 [`integrations/`](integrations) publishes the search API as a LangChain retriever and a
@@ -765,6 +798,37 @@ matters there is control. That means:
 Each of those is a line or two against the SDK and a layer to work around in a framework. The
 retrievers are the other direction: they let a framework user call this search engine without
 knowing its API.
+
+## MCP server
+
+[`integrations/mcp_server.py`](integrations/mcp_server.py) exposes the search to MCP clients
+such as Claude Desktop and Claude Code. Like the retrievers, it is a thin adapter over the
+public HTTP API: it holds no data, model or API key, and every tool is marked read-only.
+
+| Scope | Tools | Why it is separate |
+|---|---|---|
+| `search` | `search_photos`, `get_photo` | Free to run |
+| `ask` | `ask_collection` | Makes the API call Claude, within the site's daily spend cap |
+
+```bash
+uv sync --group integrations
+uv run python -m integrations.mcp_server stdio --scopes search,ask      # a local client
+uv run python -m integrations.mcp_server new-token --client laptop --scopes search
+uv run python -m integrations.mcp_server http --tokens tokens.json      # bearer tokens
+```
+
+- **Over stdio** a local client starts the server, and the scopes are fixed when it starts.
+- **Over HTTP** every request needs a bearer token, and each call is checked against its
+  token's scopes. Tokens are stored only as SHA-256 hashes, and requests naming another host
+  are refused (DNS rebinding protection).
+- **Results** carry each photo's labels, an absolute thumbnail URL and its credit, and
+  `ask_collection` returns the claims with the photo ids each one cites.
+
+The tests connect through the SDK's in-memory client to the real API app. They check the tools
+listed for each scope, results matching the search service, errors returned as tool errors,
+token checks, and the HTTP transport's refusals. Run as a subprocess over stdio, as Claude
+Desktop runs it, it searched the live site, and against a local server with Claude on it
+answered a question with three cited claims.
 
 ## On AWS Lambda
 
@@ -1064,6 +1128,17 @@ uv run pytest                  # fast suite: deterministic fake encoders, no dow
 uv run pytest -m models        # real model checks (~3 GB download on first run)
 ```
 
+The web app (Node 22):
+
+```bash
+cd web
+npm ci
+npm run dev                    # http://localhost:5173, with /api sent to a local server on :8000
+npm test                       # Vitest
+npx playwright install chromium && npm run e2e   # browser tests with axe-core
+npm run build                  # into apps/api/web, which the API serves at /
+```
+
 The fast suite includes a regression test for each defect found in the MSc version:
 
 - the index was reloaded or rebuilt on every query;
@@ -1079,7 +1154,9 @@ The fast suite includes a regression test for each defect found in the MSc versi
 ```
 src/imgsearch/   library: encoders, index, metadata, colours, categories, stats, captions,
                  label search, ingest, search service, shards
-apps/api/        FastAPI app and a minimal temporary UI
+apps/api/        FastAPI app; serves the built web app (or a plain fallback page)
+web/             React and TypeScript web app, with Vitest and Playwright tests
+integrations/    LangChain and LlamaIndex retrievers and the MCP server
 tests/           pytest suite
 docker/          API container image (AWS Lambda via the Lambda Web Adapter)
 infra/           Terraform: bootstrap (state, GitHub OIDC) and the deploy spike
