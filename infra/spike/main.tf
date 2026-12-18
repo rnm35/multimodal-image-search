@@ -135,6 +135,8 @@ resource "aws_lambda_function" "api" {
       } : {},
       # Query understanding (understand.tf).
       local.understand_env,
+      # Only the edge may call the API (see origin_secret_parameter below).
+      local.origin_gate ? { IMGSEARCH_ORIGIN_SECRET_PARAMETER = var.origin_secret_parameter } : {},
     )
   }
   # Caps spend if the public URL is abused. New accounts may be too small to reserve any
@@ -145,6 +147,35 @@ resource "aws_lambda_function" "api" {
     log_group  = aws_cloudwatch_log_group.api.name
   }
   depends_on = [aws_iam_role_policy_attachment.logs]
+}
+
+# The public Function URL stays open to the internet (Lambda has no IP allow-list for it),
+# so the app checks a shared secret that only the Cloudflare Worker sends. The secret lives
+# in an SSM SecureString you create (never in Terraform state):
+#   aws ssm put-parameter --name /imgsearch/origin-secret --type SecureString --value ...
+# and the same value goes in the Worker's ORIGIN_SECRET secret (infra/cloudflare/worker.js).
+variable "origin_secret_parameter" {
+  description = "SSM SecureString holding the edge's shared secret; \"\" turns the check off"
+  type        = string
+  default     = ""
+}
+
+locals {
+  origin_gate = var.image_tag != "" && var.origin_secret_parameter != ""
+}
+
+resource "aws_iam_role_policy" "origin_secret" {
+  count = local.origin_gate ? 1 : 0
+  name  = "origin-secret"
+  role  = aws_iam_role.exec.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "ssm:GetParameter"
+      Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.me.account_id}:parameter${var.origin_secret_parameter}"
+    }]
+  })
 }
 
 resource "aws_lambda_function_url" "api" {

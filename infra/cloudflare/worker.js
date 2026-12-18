@@ -31,6 +31,12 @@
 // /readyz every 5 minutes, which wakes the router and both shards. It does not make a cold
 // start faster; it makes visitors meet one rarely. Without the trigger it does nothing.
 //
+// Origin secret: the Function URL is public, so the API refuses requests that lack the
+// x-origin-auth header (when deployed with origin_secret_parameter, infra/spike/main.tf).
+// The Worker sends it from its ORIGIN_SECRET secret (Settings > Variables and Secrets >
+// Add > Type: Secret), which must equal the SSM parameter's value. Without the secret the
+// Worker sends no header, which works only while the API's check is off.
+//
 // Deploy: Workers & Pages > Create > Worker, paste this file, then Settings > Domains &
 // Routes > Add > Custom domain: imagesearch.manrajsandhu.dev (Cloudflare adds the DNS
 // record and certificate). Set ORIGIN if the Function URL changes.
@@ -54,20 +60,20 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (request.method === "GET" && url.pathname === "/" && typeof caches !== "undefined") {
-      return page(request, url, ctx);
+      return page(request, url, ctx, env);
     }
     if (request.method === "GET" && url.pathname.startsWith("/assets/") && typeof caches !== "undefined") {
-      return asset(request, url, ctx);
+      return asset(request, url, ctx, env);
     }
     if (request.method === "GET" && SEARCH_PATHS.has(url.pathname) && typeof caches !== "undefined") {
-      return search(request, url, ctx);
+      return search(request, url, ctx, env);
     }
-    return forward(request, url);
+    return forward(request, url, env);
   },
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
-      fetch(ORIGIN + "/readyz", { headers: { "user-agent": "imagesearch-keep-warm" } }).then(
+      fetch(ORIGIN + "/readyz", { headers: { "user-agent": "imagesearch-keep-warm", ...originAuth(env) } }).then(
         (response) => console.log(`keep-warm: /readyz ${response.status}`),
         (error) => console.log(`keep-warm failed: ${error}`),
       ),
@@ -76,10 +82,10 @@ export default {
 };
 
 // The page from the cache when there is a copy; refreshed in the background either way.
-async function page(request, url, ctx) {
+async function page(request, url, ctx, env) {
   const key = new Request(url.origin + "/", { method: "GET" });
   const cached = await caches.default.match(key);
-  const refresh = forward(new Request(key, { headers: request.headers }), url).then(async (response) => {
+  const refresh = forward(new Request(key, { headers: request.headers }), url, env).then(async (response) => {
     if (response.ok) {
       const copy = new Response(response.clone().body, response);
       copy.headers.set("cache-control", `public, max-age=${PAGE_TTL}`);
@@ -102,11 +108,11 @@ async function page(request, url, ctx) {
 }
 
 // A web app file from the cache, or forwarded and kept (they never change under one name).
-async function asset(request, url, ctx) {
+async function asset(request, url, ctx, env) {
   const key = new Request(url.origin + url.pathname, { method: "GET" });
   const cached = await caches.default.match(key);
   if (cached) return cached;
-  const response = await forward(request, url);
+  const response = await forward(request, url, env);
   if (response.ok) ctx.waitUntil(caches.default.put(key, response.clone()));
   return response;
 }
@@ -120,7 +126,7 @@ function searchKey(url) {
 }
 
 // A search from the cache when there is a copy; otherwise forwarded, and cached if complete.
-async function search(request, url, ctx) {
+async function search(request, url, ctx, env) {
   const key = new Request(searchKey(url), { method: "GET" });
   const cached = await caches.default.match(key);
   if (cached) {
@@ -129,7 +135,7 @@ async function search(request, url, ctx) {
     out.headers.set("x-search-cache", "hit");
     return out;
   }
-  const response = await forward(request, url);
+  const response = await forward(request, url, env);
   if (!response.ok) return response;
   const text = await response.text();
   let complete = true;
@@ -149,11 +155,18 @@ async function search(request, url, ctx) {
   return out;
 }
 
+// The shared secret header the API checks, when the Worker has one.
+function originAuth(env) {
+  return env && env.ORIGIN_SECRET ? { "x-origin-auth": env.ORIGIN_SECRET } : {};
+}
+
 // Forward a request to the function; redirects to the Function URL are rewritten.
-async function forward(request, url) {
+async function forward(request, url, env) {
   const target = new URL(url.pathname + url.search, ORIGIN);
   const headers = new Headers(request.headers);
   for (const name of DROP) headers.delete(name);
+  headers.delete("x-origin-auth"); // a visitor's own copy is never passed on
+  for (const [name, value] of Object.entries(originAuth(env))) headers.set(name, value);
   headers.set("x-forwarded-host", url.host);
   headers.set("x-forwarded-proto", "https");
   const hasBody = !["GET", "HEAD"].includes(request.method);

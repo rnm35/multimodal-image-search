@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import hmac
 import json
 import logging
 import mimetypes
@@ -495,6 +496,52 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
+ORIGIN_HEADER = "x-origin-auth"
+# The Lambda Web Adapter's readiness check calls /healthz from inside the function.
+ORIGIN_OPEN_PATHS = frozenset({"/healthz"})
+
+
+class OriginGate:
+    """Lets through only requests carrying the edge's shared secret (Settings.origin_secret).
+
+    The secret is read from SSM on the first request, not at start-up, so a cold start does
+    not wait for it. If it cannot be read, requests are refused (closed, not open)."""
+
+    def __init__(
+        self, secret: str, parameter: str, load: Callable[[str], str] | None = None
+    ) -> None:
+        self._secret = secret.encode()
+        self._parameter = parameter
+        self._load = load
+        self._lock = threading.Lock()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self._secret or self._parameter)
+
+    def _value(self) -> bytes:
+        if not self._secret:
+            with self._lock:
+                if not self._secret:
+                    load = self._load
+                    if load is None:
+                        from imgsearch.aws import ssm_secret
+
+                        load = ssm_secret
+                    self._secret = load(self._parameter).encode()
+        return self._secret
+
+    def allows(self, path: str, sent: str | None) -> bool:
+        if not self.enabled or path in ORIGIN_OPEN_PATHS:
+            return True
+        try:
+            expected = self._value()
+        except Exception:
+            log.exception("could not read the origin secret; refusing requests")
+            return False
+        return bool(expected) and sent is not None and hmac.compare_digest(sent.encode(), expected)
+
+
 def _info(
     record: ImageRecord, categories: list[str], labels: list[str], thumbs: str
 ) -> dict[str, Any]:
@@ -554,6 +601,7 @@ def create_app(
     understander_factory: Callable[[Settings], QueryUnderstander] | None = None,
     agent_factory: Callable[[Settings, SearchService], SearchAgent] | None = None,
     qa_factory: Callable[[Settings, SearchService], CollectionQA] | None = None,
+    origin_gate: OriginGate | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     _log_to_stderr()
@@ -567,6 +615,7 @@ def create_app(
     csp = page_csp(settings.thumbnail_base_url)
     # An upload plus its form fields and multipart framing.
     max_body = settings.max_upload_bytes + 64 * 1024
+    gate = origin_gate or OriginGate(settings.origin_secret, settings.origin_secret_parameter)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -614,7 +663,9 @@ def create_app(
         declared = request.headers.get("content-length", "")
         stages: dict[str, float] = {}
         started = time.perf_counter()
-        if declared.isdigit() and int(declared) > max_body:
+        if not gate.allows(request.url.path, request.headers.get(ORIGIN_HEADER)):
+            response = _error(403, "forbidden", "requests must come through the site")
+        elif declared.isdigit() and int(declared) > max_body:
             # Refused before the body is read: the upload limit in the endpoints only
             # applies once a request's body has been received.
             response = _error(413, "too_large", f"requests are limited to {max_body} bytes")

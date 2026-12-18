@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     # SSM parameter (SecureString) holding the Anthropic API key; "" reads ANTHROPIC_API_KEY
     # from the environment instead. The key never appears in the image or Terraform state.
     anthropic_key_parameter: str = ""
+    # A shared secret the edge (the Cloudflare Worker) sends in the x-origin-auth header.
+    # When set, the API refuses any other request with 403, so the public Function URL
+    # cannot be used to skip the edge's cache. "" turns the check off (local runs, tests).
+    # origin_secret_parameter names an SSM SecureString holding it; origin_secret takes
+    # the value itself (for local trials).
+    origin_secret: str = ""
+    origin_secret_parameter: str = ""
 
 
 def _make(name: str, settings: Settings) -> ImageEncoder:

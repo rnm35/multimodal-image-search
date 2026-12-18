@@ -54,13 +54,25 @@ def test_cutoff_metrics_are_bounded_and_recall_never_falls_with_k(
     assert 0.0 <= ndcg <= 1.0 + 1e-9
 
 
-@given(rankings, relevant_sets)
+@st.composite
+def misplaced_rankings(draw: st.DrawFn) -> tuple[list[int], set[int]]:
+    """A ranking with at least one miss above a hit, built directly (filtering random
+    rankings for one rejects so many that Hypothesis's health check sometimes gives up)."""
+    ranked = draw(st.lists(st.integers(0, 40), unique=True, min_size=2, max_size=30))
+    flags = draw(st.lists(st.booleans(), min_size=len(ranked), max_size=len(ranked)))
+    miss = draw(st.integers(0, len(ranked) - 2))
+    hit = draw(st.integers(miss + 1, len(ranked) - 1))
+    flags[miss], flags[hit] = False, True
+    return ranked, {item for item, flag in zip(ranked, flags, strict=True) if flag}
+
+
+@given(misplaced_rankings())
 def test_moving_a_positive_up_never_lowers_average_precision(
-    ranked: list[int], relevant: set[int]
+    case: tuple[list[int], set[int]],
 ) -> None:
+    ranked, relevant = case
     hits = [i for i, item in enumerate(ranked) if item in relevant]
     misses = [i for i, item in enumerate(ranked) if item not in relevant]
-    assume(hits and misses and misses[0] < hits[-1])
     better = list(ranked)
     swap_hit = hits[-1]
     swap_miss = max(i for i in misses if i < swap_hit)

@@ -73,6 +73,9 @@ resource "aws_cloudfront_distribution" "site" {
   http_version    = "http2and3"
   is_ipv6_enabled = true
 
+  # Not compatible with origin_secret_parameter (main.tf) as it stands: CloudFront would
+  # need the secret as a custom_header here, which puts it in Terraform state. This route
+  # is unused while the Worker serves the domain.
   origin {
     origin_id   = "api"
     domain_name = local.api_origin

@@ -321,6 +321,48 @@ def test_oversized_requests_are_refused_before_reading(corpus: Corpus) -> None:
     assert res.headers["x-request-id"]
 
 
+def test_origin_secret_refuses_requests_that_skip_the_edge(corpus: Corpus) -> None:
+    with client_for(corpus, origin_secret="s3cret-value") as c:  # noqa: S106 (a test value)
+        assert c.get("/healthz").status_code == 200  # the adapter's readiness check
+        for headers in ({}, {"x-origin-auth": "wrong"}, {"x-origin-auth": ""}):
+            res = c.get("/api/v1/search/text", params={"q": "red"}, headers=headers)
+            assert res.status_code == 403, headers
+            assert res.json()["error"]["code"] == "forbidden"
+            assert res.headers["x-content-type-options"] == "nosniff"
+        assert c.get("/", headers={}).status_code == 403
+        ok = c.get(
+            "/api/v1/search/text", params={"q": "red"}, headers={"x-origin-auth": "s3cret-value"}
+        )
+        assert ok.status_code == 200
+    with client_for(corpus) as c:  # no secret configured: no check
+        assert c.get("/api/v1/search/text", params={"q": "red"}).status_code == 200
+
+
+def test_origin_secret_is_read_once_and_fails_closed() -> None:
+    from apps.api.main import OriginGate
+
+    calls: list[str] = []
+
+    def load(name: str) -> str:
+        calls.append(name)
+        return "from-ssm"
+
+    gate = OriginGate("", "/imgsearch/origin-secret", load=load)
+    assert gate.enabled
+    assert not gate.allows("/api/v1/stats", None)
+    assert gate.allows("/api/v1/stats", "from-ssm")
+    assert not gate.allows("/api/v1/stats", "from-ssm-not")
+    assert calls == ["/imgsearch/origin-secret"]
+
+    def broken(name: str) -> str:
+        raise RuntimeError("no access")
+
+    failing = OriginGate("", "/imgsearch/origin-secret", load=broken)
+    assert not failing.allows("/api/v1/stats", "anything")
+    assert failing.allows("/healthz", None)
+    assert not OriginGate("", "").enabled
+
+
 def test_agent_requests_are_bounded_while_parsing(corpus: Corpus) -> None:
     with client_for(corpus) as c:
         many = [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}] * 11
