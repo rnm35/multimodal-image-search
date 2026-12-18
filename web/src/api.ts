@@ -177,3 +177,64 @@ export async function caption(image: Blob): Promise<CaptionResponse> {
   form.set("image", image, "photo.jpg");
   return (await call<CaptionResponse>("/api/v1/caption", { method: "POST", body: form })).body;
 }
+
+// The conversational search agent (POST /api/v1/agent): the whole conversation goes up each
+// turn, with the photo ids shown after each reply, so the server keeps no state.
+
+export interface AgentMessage {
+  role: "user" | "assistant";
+  content: string;
+  results?: number[];
+}
+
+export interface ToolCall {
+  name: "search_photos" | "search_similar" | "get_photo" | string;
+  input: Record<string, unknown>;
+  error: string | null;
+}
+
+export interface AgentResponse {
+  reply: string;
+  results: Hit[];
+  agent: {
+    source: "agent" | "fallback" | string;
+    model: string;
+    error: string | null;
+    model_calls: number;
+    tool_calls: ToolCall[];
+    latency_ms: number;
+    cost_usd: number;
+  };
+}
+
+export async function agentTurn(messages: AgentMessage[]): Promise<AgentResponse> {
+  const init = {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messages }),
+  };
+  return (await call<AgentResponse>("/api/v1/agent", init)).body;
+}
+
+// Questions about the collection (GET /api/v1/ask): an answer read from the photos a search
+// finds, each claim citing the photos that show it.
+
+export interface AskResponse {
+  answer: string;
+  answerable: boolean;
+  claims: { text: string; image_ids: number[] }[];
+  results: Hit[];
+  info: {
+    source: "llm" | "fallback" | string;
+    model: string;
+    error: string | null;
+    search_text: string;
+    exclude: string[];
+    latency_ms: Record<string, number>;
+    cost_usd: number;
+  };
+}
+
+export async function ask(q: string): Promise<AskResponse> {
+  return (await call<AskResponse>(`/api/v1/ask?${params({ q })}`)).body;
+}

@@ -111,3 +111,39 @@ footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line);
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   button[type="submit"] { flex: 1 1 100%; }
 }
+
+/* Marked (cited) and highlighted photos */
+.card.marked { box-shadow: 0 0 0 2px var(--accent); }
+.card.highlight { box-shadow: 0 0 0 4px var(--accent); }
+
+.intro { margin: 0 0 12px; color: var(--muted); font-size: 14px; max-width: 70ch; }
+.meta { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+.subhead { font-size: 14px; margin: 16px 0 8px; }
+.examples { margin-top: 8px; }
+input[type="text"] {
+  flex: 1 1 260px; min-width: 0; padding: 10px 12px; font: inherit;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg);
+}
+
+/* Agent chat */
+.turns { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; }
+.turn.user { justify-self: end; max-width: min(80%, 600px); }
+.turn.user .bubble { background: var(--accent); color: var(--accent-fg); }
+.bubble {
+  margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--card);
+  border: 1px solid var(--line); white-space: pre-wrap; max-width: 70ch;
+}
+.turn.user .bubble { border-color: var(--accent); }
+.tools { margin: 0 0 6px; padding-left: 20px; color: var(--muted); font-size: 13px; }
+.turn details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 4px 0; }
+.composer { position: sticky; bottom: 0; padding: 10px 0; background: var(--bg); }
+
+/* Ask the collection */
+.answer { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.answer > p:first-child { margin-top: 0; }
+.claims { margin: 0 0 6px; padding-left: 20px; display: grid; gap: 6px; }
+.claims li span:first-child { margin-right: 6px; }
+.cites { display: inline-flex; gap: 4px; vertical-align: middle; }
+.cite { padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; overflow: hidden; line-height: 0; }
+.cite img { width: 40px; height: 40px; object-fit: cover; }
+.card-body .position { color: var(--fg); font-weight: 600; }

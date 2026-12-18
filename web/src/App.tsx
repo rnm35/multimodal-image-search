@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
 import { type Category, categories as loadCategories } from "./api";
+import { AskPage } from "./AskPage";
+import { ChatPage } from "./ChatPage";
 import { GalleryPage } from "./GalleryPage";
 import { SearchPage } from "./SearchPage";
 import { StatsPage } from "./StatsPage";
 
-const PAGES = { search: "Search", gallery: "Gallery", stats: "Collection" } as const;
+const PAGES = {
+  search: "Search",
+  agent: "Agent",
+  ask: "Ask",
+  gallery: "Gallery",
+  stats: "Collection",
+} as const;
 type Page = keyof typeof PAGES;
 
 const pageFromHash = (): Page => {
@@ -56,6 +64,8 @@ export function App() {
       )}
       <main>
         {page === "search" && <SearchPage categories={categories} waking={waking} />}
+        {page === "agent" && <ChatPage />}
+        {page === "ask" && <AskPage />}
         {page === "gallery" && <GalleryPage categories={categories} />}
         {page === "stats" && <StatsPage />}
       </main>

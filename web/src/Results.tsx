@@ -21,12 +21,29 @@ function Credit({ image }: { image: ImageInfo }) {
   );
 }
 
-export function Results({ images }: { images: (Hit | ImageInfo)[] }) {
+export function Results({
+  images,
+  marked,
+  highlight,
+  numbered = false,
+}: {
+  images: (Hit | ImageInfo)[];
+  /** Photos to outline, e.g. those an answer cites. */
+  marked?: Set<number>;
+  /** One photo to emphasise, e.g. the citation just clicked. */
+  highlight?: number | null;
+  /** Show each photo's position, which the agent's replies refer to ("results 1 and 4"). */
+  numbered?: boolean;
+}) {
   if (images.length === 0) return null;
   return (
     <ul className="grid" aria-label="Results">
-      {images.map((image) => (
-        <li key={image.id} className="card">
+      {images.map((image, index) => (
+        <li
+          key={image.id}
+          id={`photo-${image.id}`}
+          className={`card${marked?.has(image.id) ? " marked" : ""}${highlight === image.id ? " highlight" : ""}`}
+        >
           <img
             src={image.thumbnail_url}
             alt={image.caption ?? image.labels.slice(0, 3).join(", ") ?? image.filename}
@@ -35,7 +52,11 @@ export function Results({ images }: { images: (Hit | ImageInfo)[] }) {
             height={256}
           />
           <div className="card-body">
-            {"score" in image && <span className="score">{image.score.toFixed(3)}</span>}
+            <span>
+              {numbered && <span className="position">{index + 1}. </span>}
+              {"score" in image && <span className="score">{image.score.toFixed(3)}</span>}
+              <span className="muted"> #{image.id}</span>
+            </span>
             {image.categories.length > 0 && (
               <span className="tags">{image.categories.slice(0, 3).join(" · ")}</span>
             )}
