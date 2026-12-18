@@ -67,9 +67,10 @@ function AssistantTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
   );
 }
 
-export function ChatPage() {
+/** `initial` fills in the first message without sending it. */
+export function ChatPage({ initial = "" }: { initial?: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initial.slice(0, MAX_CHARS));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [disabled, setDisabled] = useState<string | null>(null);

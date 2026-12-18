@@ -2,13 +2,18 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Hit } from "./api";
+import { App } from "./App";
 import { AskPage } from "./AskPage";
 import { ChatPage } from "./ChatPage";
+import { metrics, SEARCHES } from "./Landing";
+import saved from "./landing/photos.json";
 import { Results } from "./Results";
+import { SearchPage } from "./SearchPage";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.location.hash = "";
 });
 
 function hit(id: number, extra: Partial<Hit> = {}): Hit {
@@ -139,5 +144,72 @@ describe("AskPage", () => {
     await user.click(screen.getByRole("button", { name: "What do people ride in the snow?" }));
     expect(await screen.findByText(/No answer this time \(daily budget reached\)/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+});
+
+describe("Landing page", () => {
+  const page = () => render(<SearchPage categories={[{ name: "animal", images: 1 }]} waking={false} />);
+  const heading = () => screen.queryByRole("heading", { name: "Search a million photos by describing them" });
+
+  it("credits every saved photo and describes it", () => {
+    page();
+    const list = screen.getByRole("list", { name: `Top results for “${saved.query}”` });
+    const cards = within(list).getAllByRole("listitem");
+    expect(cards).toHaveLength(12);
+    cards.forEach((card, i) => {
+      const photo = saved.photos[i]!;
+      expect(within(card).getByRole("img", { name: photo.alt }).getAttribute("src")).toContain(`${photo.id}.webp`);
+      expect(within(card).getByRole("link", { name: photo.author })).toHaveProperty("href", photo.source_url);
+      expect(within(card).getByRole("link", { name: "CC BY 2.0" })).toHaveProperty("href", photo.licence);
+    });
+  });
+
+  it("runs an example as a plain search, then gives way to the results", async () => {
+    const urls: string[] = [];
+    let answer!: (r: Response) => void;
+    vi.stubGlobal("fetch", (url: string) => {
+      urls.push(url);
+      return new Promise<Response>((resolve) => (answer = resolve));
+    });
+    const user = userEvent.setup();
+    page();
+    await user.click(screen.getByText("Options"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Colour" }), "red");
+    expect(screen.getByText("Options (1 on)")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: SEARCHES[1]! }));
+    expect(heading()).toBeTruthy(); // still there while a cold service starts
+    answer(json({ results: [hit(1)], timings_ms: {}, understanding: null }));
+    expect(await screen.findByRole("list", { name: "Results" })).toBeTruthy();
+    expect(heading()).toBeNull();
+    expect(screen.queryByRole("button", { name: SEARCHES[1]! })).toBeNull();
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe(SEARCHES[1]);
+    expect(urls).toEqual([`/api/v1/search/text?${new URLSearchParams({ q: SEARCHES[1]!, k: "24" })}`]);
+    expect(document.activeElement).toBe(screen.getByRole("status"));
+  });
+
+  it("stays when a search fails", async () => {
+    vi.stubGlobal("fetch", async () => json({ error: { code: "internal", message: "boom" } }, 500));
+    const user = userEvent.setup();
+    page();
+    await user.click(screen.getByRole("button", { name: SEARCHES[0]! }));
+    expect(await screen.findByText("boom")).toBeTruthy();
+    expect(heading()).toBeTruthy();
+  });
+
+  it("comes back when the site name is clicked", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      json(url.includes("categories") ? { categories: [] } : { results: [hit(1)], timings_ms: {}, understanding: null }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: SEARCHES[0]! }));
+    expect(await screen.findByRole("list", { name: "Results" })).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Image search" }));
+    expect(heading()).toBeTruthy();
+  });
+
+  it("quotes the Evaluation page's numbers", () => {
+    expect(metrics().map((m) => m.value)).toEqual(["187 ms", "97%", "77 → 91", "83%"]);
+    for (const m of metrics()) for (const bar of m.bars) expect(bar.size).toBeLessThanOrEqual(m.max);
   });
 });

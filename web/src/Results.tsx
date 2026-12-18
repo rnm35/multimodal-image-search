@@ -3,7 +3,7 @@ import type { Hit, ImageInfo } from "./api";
 const CC_BY_2 = /\/licenses\/by\/2\.0\/?$/;
 const isHttps = (url: string | null): url is string => !!url && url.startsWith("https://");
 
-function Credit({ image }: { image: ImageInfo }) {
+export function Credit({ image }: { image: Pick<ImageInfo, "author" | "licence" | "source_url"> }) {
   if (!image.author || !isHttps(image.source_url)) return null;
   const licence = isHttps(image.licence) ? image.licence : image.source_url;
   return (

@@ -39,7 +39,7 @@ test("text search shows credited results and their timings", async ({ page }) =>
   await page.getByRole("searchbox", { name: "Describe an image" }).fill("a red bus in the rain");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "24 results" })).toContainText("encode 150 ms");
-  const results = page.getByRole("list", { name: "Results" }).getByRole("listitem");
+  const results = page.getByRole("list", { name: "Results", exact: true }).getByRole("listitem");
   await expect(results).toHaveCount(24);
   await expect(results.first().getByRole("link", { name: "Photographer 100" })).toHaveAttribute(
     "href",
@@ -47,6 +47,61 @@ test("text search shows credited results and their timings", async ({ page }) =>
   );
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
+});
+
+test("the landing page shows saved photos while the service is still starting", async ({ page, isMobile }) => {
+  await page.route("**/api/v1/**", () => {}); // a cold service: nothing is answered
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Search a million photos by describing them" })).toBeVisible();
+  const photos = page.getByRole("list", { name: /^Top results for/ }).getByRole("img");
+  await expect(photos).toHaveCount(isMobile ? 6 : 12);
+  // Some of the photos are on the first screen, without scrolling.
+  const top = (await photos.first().boundingBox())!.y;
+  expect(top).toBeLessThan(page.viewportSize()!.height - 100);
+  const loaded = () => photos.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 1));
+  await expect.poll(loaded).toBe(true);
+  await expect(page.getByRole("checkbox", { name: "Rewrite with Claude" })).toBeHidden();
+  await expect(page.getByRole("contentinfo")).toContainText("Built by Manraj Sandhu");
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectAccessible(page);
+  await page.getByRole("link", { name: "See how each number was measured" }).click();
+  await expect(page.getByRole("heading", { name: "Embedding models" })).toBeVisible();
+});
+
+test("an example search replaces the landing page", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "a red double-decker bus in the rain" }).click();
+  await expect(page.getByRole("list", { name: "Results", exact: true }).getByRole("listitem")).toHaveCount(24);
+  await expect(page.getByRole("heading", { name: "Search a million photos by describing them" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: /^Top results for/ })).toHaveCount(0);
+});
+
+test("the options open by keyboard and hold the filters", async ({ page }) => {
+  await page.goto("/");
+  await page.getByText("Options", { exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("checkbox", { name: "Match labels too" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Category" }).selectOption("vehicle");
+  await expect(page.getByText("Options (1 on)")).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+});
+
+test("the Agent and Ask examples are filled in, not sent", async ({ page }) => {
+  const claude: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/v1\/(agent|ask)/.test(r.url())) claude.push(r.url());
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: /cosy reading corner/ }).click();
+  await expect(page.getByRole("textbox", { name: "Your message" })).toHaveValue(/^A cosy reading corner/);
+  await page.goBack();
+  await page.getByRole("link", { name: /street markets/ }).click();
+  await expect(page.getByRole("searchbox", { name: "Your question" })).toHaveValue(/street markets\?$/);
+  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeEnabled();
+  expect(claude).toEqual([]);
 });
 
 test("a large photo is shrunk in the browser before upload", async ({ page }) => {
@@ -75,7 +130,7 @@ test("a large photo is shrunk in the browser before upload", async ({ page }) =>
   });
   await expect(page.getByRole("img", { name: "The photo to search with" })).toBeVisible();
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Results" }).getByRole("listitem")).toHaveCount(24);
+  await expect(page.getByRole("list", { name: "Results", exact: true }).getByRole("listitem")).toHaveCount(24);
   expect(calls.uploads).toHaveLength(1);
   expect(calls.uploads[0]!.path).toBe("/api/v1/search/image");
   expect(originalBytes).toBeGreaterThan(5_000_000);
@@ -91,7 +146,7 @@ test("the agent page holds a conversation", async ({ page }) => {
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Here are red buses in London.")).toBeVisible();
   await expect(page.getByRole("list", { name: "What the agent did" })).toContainText("Searched for “a red bus in London” (red)");
-  await expect(page.getByRole("list", { name: "Results" }).getByRole("listitem")).toHaveCount(12);
+  await expect(page.getByRole("list", { name: "Results", exact: true }).getByRole("listitem")).toHaveCount(12);
   expect(calls.agent).toEqual([{ messages: [{ role: "user", content: "red buses in London" }] }]);
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
@@ -110,7 +165,7 @@ test("the ask page shows cited claims", async ({ page }) => {
 
 test("the gallery loads more photos", async ({ page }) => {
   await page.goto("/#/gallery");
-  const results = page.getByRole("list", { name: "Results" }).getByRole("listitem");
+  const results = page.getByRole("list", { name: "Results", exact: true }).getByRole("listitem");
   await expect(results).toHaveCount(48);
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(results).toHaveCount(96);

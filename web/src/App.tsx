@@ -17,18 +17,23 @@ const PAGES = {
 } as const;
 type Page = keyof typeof PAGES;
 
-const pageFromHash = (): Page => {
-  const name = window.location.hash.replace(/^#\/?/, "");
-  return name in PAGES ? (name as Page) : "search";
+/** The page in the address, and the text to fill in there: #/ask?q=… */
+const routeFromHash = (): { page: Page; q: string } => {
+  const [name = "", query = ""] = window.location.hash.replace(/^#\/?/, "").split("?", 2);
+  return {
+    page: Object.hasOwn(PAGES, name) ? (name as Page) : "search",
+    q: new URLSearchParams(query).get("q") ?? "",
+  };
 };
 
 export function App() {
-  const [page, setPage] = useState<Page>(pageFromHash);
+  const [{ page, q }, setRoute] = useState(routeFromHash);
+  const [visit, setVisit] = useState(0); // a click on the site name starts the search page afresh
   const [categories, setCategories] = useState<Category[]>([]);
   const [waking, setWaking] = useState(false);
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => setRoute(routeFromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -49,7 +54,9 @@ export function App() {
     <div className="app">
       <header>
         <h1>
-          <a href="#/search">Image search</a>
+          <a href="#/search" onClick={() => setVisit((n) => n + 1)}>
+            Image search
+          </a>
         </h1>
         <nav aria-label="Pages">
           {(Object.keys(PAGES) as Page[]).map((name) => (
@@ -65,9 +72,9 @@ export function App() {
         </p>
       )}
       <main>
-        {page === "search" && <SearchPage categories={categories} waking={waking} />}
-        {page === "agent" && <ChatPage />}
-        {page === "ask" && <AskPage />}
+        {page === "search" && <SearchPage key={visit} categories={categories} waking={waking} />}
+        {page === "agent" && <ChatPage key={q} initial={q} />}
+        {page === "ask" && <AskPage key={q} initial={q} />}
         {page === "gallery" && <GalleryPage categories={categories} />}
         {page === "stats" && <StatsPage />}
         {page === "eval" && <EvalPage />}
@@ -77,7 +84,7 @@ export function App() {
         <a href="https://storage.googleapis.com/openimages/web/index.html" target="_blank" rel="noopener noreferrer">
           Open Images
         </a>
-        , each credited to its author under its licence. Searches are not logged.{" "}
+        , each credited to its author under its licence. Searches are not logged. Built by Manraj Sandhu.{" "}
         <a href="https://github.com/rnm35/multimodal-image-search" target="_blank" rel="noopener noreferrer">
           Source code
         </a>

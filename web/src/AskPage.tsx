@@ -2,6 +2,8 @@ import { type FormEvent, useState } from "react";
 import { ApiError, ask, type AskResponse, type Hit } from "./api";
 import { Results } from "./Results";
 
+const MAX_CHARS = 300;
+
 const EXAMPLES = [
   "What do people ride in the snow?",
   "What colours are the London buses in these photos?",
@@ -24,8 +26,9 @@ function Cited({ ids, byId, onShow }: { ids: number[]; byId: Map<number, Hit>; o
   );
 }
 
-export function AskPage() {
-  const [q, setQ] = useState("");
+/** `initial` fills in the question without asking it. */
+export function AskPage({ initial = "" }: { initial?: string }) {
+  const [q, setQ] = useState(initial.slice(0, MAX_CHARS));
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "error"; text: string }>({ kind: "idle", text: "" });
   const [highlight, setHighlight] = useState<number | null>(null);
@@ -74,7 +77,7 @@ export function AskPage() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Ask about the photos, e.g. what do people ride in the snow?"
           aria-label="Your question"
-          maxLength={300}
+          maxLength={MAX_CHARS}
         />
         <button type="submit" disabled={status.kind === "busy" || !q.trim()}>
           Ask

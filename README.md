@@ -1257,4 +1257,7 @@ tools/           one-off scripts (reproducing the MSc defects)
 
 ## Licence
 
-MIT
+MIT for the code. The photos in `web/src/landing/` (the landing page's example results) are
+resized copies of their authors' work under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/); `photos.json` there names each author
+and links the original.

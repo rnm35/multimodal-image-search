@@ -28,7 +28,9 @@ licence). The Open Images labels used for keyword search are CC BY 4.0, from Goo
      the router's data is updated. `imgsearch index split` then rebuilds the shards without it.
   2. The data layer is rebuilt (`scripts/corpus_layer.py`) and redeployed.
   3. The thumbnail is deleted from the S3 bucket, and the CloudFront path is invalidated.
-  4. Cached copies expire within 24 hours: CloudFront and the Cloudflare Worker keep thumbnails,
+  4. If it is one of the 12 landing-page photos (`web/src/landing/`), they are saved again with
+     `scripts/save_landing.py` and the web app is redeployed.
+  5. Cached copies expire within 24 hours: CloudFront and the Cloudflare Worker keep thumbnails,
      pages and search results for at most a day, so stale results can name the photo until then.
      A purge in Cloudflare removes them sooner.
 

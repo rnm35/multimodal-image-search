@@ -10,6 +10,7 @@ import {
   searchImage,
   searchText,
 } from "./api";
+import { Examples, Hero, Showcase } from "./Landing";
 import { resizeImage } from "./resize";
 import { Results } from "./Results";
 
@@ -47,6 +48,7 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "" });
   const [captionText, setCaptionText] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const statusLine = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (!photo) return setPreview(null);
@@ -55,27 +57,48 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
-  async function run(task: () => Promise<SearchResponse>) {
+  /** Runs a search; true once its results are shown. */
+  async function run(task: () => Promise<SearchResponse>): Promise<boolean> {
     setStatus({ kind: "busy", text: waking ? "Searching… (the service is starting)" : "Searching…" });
     try {
       const response = await task();
       setResults(response);
       setStatus({ kind: "done", text: describe(response) });
+      return true;
     } catch (error) {
       if (error instanceof ApiError && error.code === "no_labels") {
         setOffered((o) => ({ ...o, hybrid: false }));
         setHybrid(false);
         setStatus({ kind: "error", text: "Label matching is not available here; search again." });
-        return;
+        return false;
       }
       if (error instanceof ApiError && error.code === "no_understanding") {
         setOffered((o) => ({ ...o, understand: false }));
         setUnderstand(false);
         setStatus({ kind: "error", text: "Claude rewriting is not available here; search again." });
-        return;
+        return false;
       }
       setStatus({ kind: "error", text: error instanceof Error ? error.message : String(error) });
     }
+    return false;
+  }
+
+  /** An example runs as a plain text search, whatever options were set. */
+  async function onExample(text: string) {
+    setQ(text);
+    clearPhoto();
+    setFilters({});
+    setHybrid(false);
+    setUnderstand(false);
+    const shown = await run(() => searchText(text, {}, { hybrid: false, understand: false }));
+    // The button just pressed is gone with the landing page: keep the focus near the results.
+    if (shown) statusLine.current?.focus();
+  }
+
+  function clearPhoto() {
+    setPhoto(null);
+    setCaptionText(null);
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   function onSubmit(event: FormEvent) {
@@ -116,8 +139,13 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
   }
 
   const busy = status.kind === "busy";
+  // Shown on the closed Options section, so a filter left on is never a surprise.
+  const active = [filters.colour, filters.category, !photo && hybrid, !photo && understand].filter(Boolean).length;
+  // The landing content stays until there are results, so a cold start never shows a blank page.
+  const landing = results === null;
   return (
     <>
+      {landing && <Hero />}
       <form className="search" onSubmit={onSubmit} aria-label="Search">
         <div className="row">
           <input
@@ -147,14 +175,7 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
           </label>
           {photo && (
             <>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setPhoto(null);
-                  if (fileInput.current) fileInput.current.value = "";
-                }}
-              >
+              <button type="button" className="secondary" onClick={clearPhoto}>
                 Remove photo
               </button>
               <button type="button" className="secondary" onClick={onCaption}>
@@ -162,22 +183,58 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
               </button>
             </>
           )}
-          {!photo && offered.hybrid && (
-            <label title="Also match the words against the photos' Open Images labels. Helps long, detailed descriptions.">
-              <input type="checkbox" checked={hybrid} onChange={(e) => setHybrid(e.target.checked)} />{" "}
-              Match labels too
-            </label>
-          )}
-          {!photo && offered.understand && (
-            <label title="Claude rewrites conversational queries and negations (“a cat that is not black”) into a plain description first.">
-              <input
-                type="checkbox"
-                checked={understand}
-                onChange={(e) => setUnderstand(e.target.checked)}
-              />{" "}
-              Rewrite with Claude
-            </label>
-          )}
+          <details className="search-options">
+            <summary>Options{active > 0 && ` (${active} on)`}</summary>
+            {!photo && (offered.hybrid || offered.understand) && (
+              <div className="row options">
+                {offered.hybrid && (
+                  <label title="Also match the words against the photos' Open Images labels. Helps long, detailed descriptions.">
+                    <input type="checkbox" checked={hybrid} onChange={(e) => setHybrid(e.target.checked)} />{" "}
+                    Match labels too
+                  </label>
+                )}
+                {offered.understand && (
+                  <label title="Claude rewrites conversational queries and negations (“a cat that is not black”) into a plain description first.">
+                    <input
+                      type="checkbox"
+                      checked={understand}
+                      onChange={(e) => setUnderstand(e.target.checked)}
+                    />{" "}
+                    Rewrite with Claude
+                  </label>
+                )}
+              </div>
+            )}
+            <div className="row options">
+              <label>
+                Colour{" "}
+                <select
+                  value={filters.colour ?? ""}
+                  onChange={(e) => setFilters({ ...filters, colour: e.target.value || undefined })}
+                >
+                  <option value="">any</option>
+                  {COLOURS.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Category{" "}
+                <select
+                  value={filters.category ?? ""}
+                  onChange={(e) => setFilters({ ...filters, category: e.target.value || undefined })}
+                >
+                  <option value="">any</option>
+                  {categories.map((c) => (
+                    <option key={c.name}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="secondary" onClick={onBrowse} disabled={busy}>
+                Browse
+              </button>
+            </div>
+          </details>
         </div>
         {photo && preview && (
           <div className="row photo">
@@ -199,40 +256,13 @@ export function SearchPage({ categories, waking }: { categories: Category[]; wak
             )}
           </div>
         )}
-        <div className="row options">
-          <label>
-            Colour{" "}
-            <select
-              value={filters.colour ?? ""}
-              onChange={(e) => setFilters({ ...filters, colour: e.target.value || undefined })}
-            >
-              <option value="">any</option>
-              {COLOURS.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Category{" "}
-            <select
-              value={filters.category ?? ""}
-              onChange={(e) => setFilters({ ...filters, category: e.target.value || undefined })}
-            >
-              <option value="">any</option>
-              {categories.map((c) => (
-                <option key={c.name}>{c.name}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="secondary" onClick={onBrowse} disabled={busy}>
-            Browse
-          </button>
-        </div>
       </form>
       {captionText && <p className="note">{captionText}</p>}
-      <p className={`status ${status.kind}`} role="status" aria-live="polite">
+      <p ref={statusLine} tabIndex={-1} className={`status ${status.kind}`} role="status" aria-live="polite">
         {status.text}
       </p>
+      {landing && <Examples onSearch={(text) => void onExample(text)} busy={busy} />}
+      {landing && <Showcase />}
       {results && <Results images={results.results} />}
     </>
   );
