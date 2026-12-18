@@ -16,8 +16,22 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+// Console errors fail the test: React errors, and anything the page's
+// Content-Security-Policy blocks (vite.config.ts serves the API's policy).
+const consoleErrors = new WeakMap<Page, string[]>();
+
 test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  consoleErrors.set(page, errors);
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
   await mockApi(page);
+});
+
+test.afterEach(async ({ page }) => {
+  expect(consoleErrors.get(page)).toEqual([]);
 });
 
 test("text search shows credited results and their timings", async ({ page }) => {

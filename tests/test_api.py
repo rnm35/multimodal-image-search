@@ -256,3 +256,53 @@ def test_each_api_request_logs_its_stage_timings(
     assert (invalid["status"], invalid["stages"]) == (422, {})
     assert all(len(r["id"]) == 32 for r in (text, image, invalid))
     assert "secret" not in caplog.text
+
+
+def test_security_headers(corpus: Corpus, tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
+    (web / "assets" / "app-1.js").write_text("export {};", encoding="utf-8")
+    thumbs = "https://cdn.example.net/thumbs"
+    with client_for(corpus, web_dir=web, thumbnail_base_url=thumbs) as c:
+        page = c.get("/")
+        api = c.get("/api/v1/search/text", params={"q": "red"})
+        asset = c.get("/assets/app-1.js")
+        docs = c.get("/docs")
+        secure = c.get("/healthz", headers={"x-forwarded-proto": "https"})
+    for res in (page, api, asset, docs):
+        assert res.headers["x-content-type-options"] == "nosniff"
+        assert res.headers["x-frame-options"] == "DENY"
+        assert res.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert "camera=()" in res.headers["permissions-policy"]
+        assert "strict-transport-security" not in res.headers  # plain http here
+    policy = dict(
+        part.split(" ", 1) for part in page.headers["content-security-policy"].split("; ")
+    )
+    assert policy["script-src"] == "'self'"  # no inline or remote script
+    assert policy["img-src"] == "'self' blob: data: https://cdn.example.net"
+    assert policy["frame-ancestors"] == "'none'"
+    assert api.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+    assert asset.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+    assert "content-security-policy" not in docs.headers  # Swagger UI loads from a CDN
+    assert secure.headers["strict-transport-security"] == "max-age=31536000"
+
+
+def test_fallback_page_policy_allows_its_inline_code(corpus: Corpus, tmp_path: Path) -> None:
+    with client_for(corpus, web_dir=tmp_path / "missing") as c:
+        policy = c.get("/").headers["content-security-policy"]
+    assert "script-src 'self' 'unsafe-inline'" in policy
+    assert "frame-ancestors 'none'" in policy
+
+
+def test_browser_tests_use_the_same_page_policy() -> None:
+    """web/vite.config.ts serves the Playwright tests with the API's page policy."""
+    import re
+
+    from apps.api.main import page_csp
+
+    config = (Path(__file__).resolve().parent.parent / "web" / "vite.config.ts").read_text(
+        encoding="utf-8"
+    )
+    block = config[config.index("const CSP =") : config.index(";\n", config.index("const CSP ="))]
+    assert "".join(re.findall(r'"([^"]*)"', block)) == page_csp("/thumbs")

@@ -18,6 +18,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -162,6 +163,57 @@ class ImmutableStaticFiles(StaticFiles):
         response = super().file_response(*args, **kwargs)
         response.headers["cache-control"] = "public, max-age=31536000, immutable"
         return response
+
+
+# Security headers --------------------------------------------------------------------
+
+# Sent with every response of the search app.
+BASE_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "x-frame-options": "DENY",
+    "cross-origin-opener-policy": "same-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+}
+# JSON and files: nothing in them may run or be framed.
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+# Interactive API docs (FastAPI's /docs and /redoc load their scripts from a CDN).
+DOCS_PATHS = ("/docs", "/redoc")
+
+
+def page_csp(thumbnail_base_url: str) -> str:
+    """The web app's Content-Security-Policy: its own scripts and styles only (no inline
+    code), thumbnails from their own host, the chosen photo shown from a blob: URL, and no
+    framing. The pre-build fallback page has inline code, so its route relaxes this."""
+    thumbs = urlsplit(thumbnail_base_url)
+    thumb_origin = f" {thumbs.scheme}://{thumbs.netloc}" if thumbs.scheme and thumbs.netloc else ""
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self'",
+            f"img-src 'self' blob: data:{thumb_origin}",
+            "connect-src 'self'",
+            "font-src 'self'",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+
+
+def security_headers(path: str, content_type: str, https: bool, csp: str) -> dict[str, str]:
+    headers = dict(BASE_HEADERS)
+    if https:
+        headers["strict-transport-security"] = "max-age=31536000"
+    if path.startswith(DOCS_PATHS):
+        return headers
+    if content_type.startswith("text/html"):
+        headers["content-security-policy"] = csp
+    else:
+        headers["content-security-policy"] = API_CSP
+    return headers
 
 
 ServiceFactory = Callable[[Settings], SearchService]
@@ -482,6 +534,7 @@ def create_app(
     limits = ImageLimits(max_bytes=settings.max_upload_bytes, max_pixels=settings.max_image_pixels)
     paths = CorpusPaths(settings.data_dir)
     thumbs = settings.thumbnail_base_url.rstrip("/")
+    csp = page_csp(settings.thumbnail_base_url)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -534,6 +587,10 @@ def create_app(
         finally:
             _STAGES.reset(token)
         response.headers["x-request-id"] = rid
+        https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        content_type = response.headers.get("content-type", "")
+        for name, value in security_headers(request.url.path, content_type, https, csp).items():
+            response.headers.setdefault(name, value)
         if request.url.path.startswith("/api/"):
             # One JSON line per API request: the path and timings, never the query or
             # the upload, so the logs hold no search text.
@@ -966,9 +1023,14 @@ def create_app(
     def index() -> FileResponse:
         # The page itself is never cached by browsers (it names the current asset files);
         # the Cloudflare Worker keeps its own copy and refreshes it on every view.
+        if has_web:
+            return FileResponse(web_index, headers={"cache-control": "no-cache"})
+        # The fallback page keeps its script and styles inline, so its policy allows them.
+        fallback_csp = csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+        fallback_csp = fallback_csp.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
         return FileResponse(
-            web_index if has_web else STATIC_DIR / "index.html",
-            headers={"cache-control": "no-cache"},
+            STATIC_DIR / "index.html",
+            headers={"cache-control": "no-cache", "content-security-policy": fallback_csp},
         )
 
     if has_web and (settings.web_dir / "assets").is_dir():
