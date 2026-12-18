@@ -25,10 +25,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from imgsearch.agent import ConversationError, SearchAgent, Turn
+from imgsearch.agent import (
+    MAX_REPLY_CHARS,
+    MAX_TURNS,
+    RESULTS,
+    ConversationError,
+    SearchAgent,
+    Turn,
+)
 from imgsearch.budget import Budget, DynamoBudget, MemoryBudget
 from imgsearch.caption import MAX_BEAMS, CaptionService, caption_client, pack_image
 from imgsearch.categories import CATEGORIES as CATEGORY_PROMPTS
@@ -308,12 +315,15 @@ class SearchResponse(BaseModel):
 
 class AgentMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
-    results: list[int] = []  # for the agent's replies: the photo ids shown, in order
+    # Bounded here so an oversized body is refused while parsing; check_conversation then
+    # applies the exact rules (e.g. the person's messages are shorter than replies).
+    content: str = Field(max_length=MAX_REPLY_CHARS)
+    # For the agent's replies: the photo ids shown, in order.
+    results: list[int] = Field(default=[], max_length=RESULTS)
 
 
 class AgentRequest(BaseModel):
-    messages: list[AgentMessage]
+    messages: list[AgentMessage] = Field(max_length=2 * MAX_TURNS)
 
 
 class AgentInfo(BaseModel):
@@ -535,6 +545,8 @@ def create_app(
     paths = CorpusPaths(settings.data_dir)
     thumbs = settings.thumbnail_base_url.rstrip("/")
     csp = page_csp(settings.thumbnail_base_url)
+    # An upload plus its form fields and multipart framing.
+    max_body = settings.max_upload_bytes + 64 * 1024
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -579,13 +591,19 @@ def create_app(
         incoming = request.headers.get("x-request-id", "")
         rid = incoming if _REQUEST_ID.match(incoming) else uuid.uuid4().hex
         request.state.request_id = rid
+        declared = request.headers.get("content-length", "")
         stages: dict[str, float] = {}
-        token = _STAGES.set(stages)
         started = time.perf_counter()
-        try:
-            response = await call_next(request)
-        finally:
-            _STAGES.reset(token)
+        if declared.isdigit() and int(declared) > max_body:
+            # Refused before the body is read: the upload limit in the endpoints only
+            # applies once a request's body has been received.
+            response = _error(413, "too_large", f"requests are limited to {max_body} bytes")
+        else:
+            token = _STAGES.set(stages)
+            try:
+                response = await call_next(request)
+            finally:
+                _STAGES.reset(token)
         response.headers["x-request-id"] = rid
         https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
         content_type = response.headers.get("content-type", "")

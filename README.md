@@ -31,7 +31,8 @@ number below is measured, and the scripts and raw results are in the repository:
 - **Questions about the collection (multimodal RAG).** Answers are read from the retrieved
   photos, and each claim cites the photos that show it. It answered all 40 answerable
   questions and refused all 10 unanswerable ones, and 4% of citations were judged wrong.
-- **Prompt-injection suites** for the rewriter, the agent and the Q&A, re-checked in CI.
+- **Prompt-injection suites** for the rewriter, the agent and the Q&A, re-checked in CI, and a
+  STRIDE threat model ([`SECURITY.md`](SECURITY.md)) with security headers and fuzzed inputs.
 - **LangChain and LlamaIndex retrievers** over the HTTP API, and an **MCP server** so Claude
   and other AI clients can search the collection as a tool, with scoped tokens.
 - **A React and TypeScript interface** with search, the agent chat, cited answers, the

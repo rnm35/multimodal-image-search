@@ -306,3 +306,27 @@ def test_browser_tests_use_the_same_page_policy() -> None:
     )
     block = config[config.index("const CSP =") : config.index(";\n", config.index("const CSP ="))]
     assert "".join(re.findall(r'"([^"]*)"', block)) == page_csp("/thumbs")
+
+
+def test_oversized_requests_are_refused_before_reading(corpus: Corpus) -> None:
+    with client_for(corpus, max_upload_bytes=1000) as c:
+        res = c.post(
+            "/api/v1/search/image",
+            content=b"x" * 10,  # what is sent does not matter: the declared size does
+            headers={"content-length": str(1000 + 64 * 1024 + 1), "content-type": "image/jpeg"},
+        )
+    assert res.status_code == 413
+    assert res.json()["error"]["code"] == "too_large"
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-request-id"]
+
+
+def test_agent_requests_are_bounded_while_parsing(corpus: Corpus) -> None:
+    with client_for(corpus) as c:
+        many = [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}] * 11
+        long_reply = [{"role": "assistant", "content": "y" * 3000}]
+        many_ids = [{"role": "assistant", "content": "y", "results": list(range(1000))}]
+        for messages in (many, long_reply, many_ids):
+            res = c.post("/api/v1/agent", json={"messages": messages})
+            assert res.status_code == 422, messages[0]
+            assert res.json()["error"]["code"] == "validation_error"
