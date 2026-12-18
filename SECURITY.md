@@ -6,6 +6,32 @@ Please report vulnerabilities privately through GitHub's
 [security advisories](https://github.com/rnm35/multimodal-image-search/security/advisories/new)
 rather than in an issue.
 
+## Photos, licensing and removal requests
+
+The collection is 990,432 photos from the Open Images V7 training set. Every one is published on
+Flickr by its author under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (`/api/v1/stats` counts them by
+licence). The Open Images labels used for keyword search are CC BY 4.0, from Google.
+
+- **Attribution.** Every result, in the web app, the API (`author`, `licence`, `source_url`) and
+  the MCP tools, names the author, links the licence and links the original Flickr page.
+- **What is stored.** A 256 px WebP thumbnail, the embedding, the Open Images labels and the
+  attribution fields. Full-size photos are not kept or served.
+- **Unsafe content.** Photos flagged by the ingest safety screen were dropped before indexing
+  (`/api/v1/stats` reports how many).
+- **Removal requests.** If you are the author or appear in a photo and want it removed, open an
+  issue with the photo's Flickr URL or its id (in the API's results). Don't put other personal
+  details in the issue. Removal takes these steps:
+  1. `imgsearch remove <ids>` deletes the image from every index, the metadata, the thumbnails
+     and the colour filter (`imgsearch.corpus.remove_images`). On the sharded deployment the
+     router drops any hit without a metadata record, so the photo stops appearing as soon as
+     the router's data is updated. `imgsearch index split` then rebuilds the shards without it.
+  2. The data layer is rebuilt (`scripts/corpus_layer.py`) and redeployed.
+  3. The thumbnail is deleted from the S3 bucket, and the CloudFront path is invalidated.
+  4. Cached copies expire within 24 hours: CloudFront and the Cloudflare Worker keep thumbnails,
+     pages and search results for at most a day, so stale results can name the photo until then.
+     A purge in Cloudflare removes them sooner.
+
 ## Threat model
 
 A STRIDE review of the deployed service: the web app and API on AWS Lambda behind Cloudflare,
