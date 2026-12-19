@@ -55,9 +55,10 @@ test("the landing page shows saved photos while the service is still starting", 
   await expect(page.getByRole("heading", { name: "Search a million photos by describing them" })).toBeVisible();
   const photos = page.getByRole("list", { name: /^Top results for/ }).getByRole("img");
   await expect(photos).toHaveCount(isMobile ? 6 : 12);
-  // Some of the photos are on the first screen, without scrolling.
+  // The photos start on the first screen, without scrolling. The margin allows for fonts that
+  // differ between systems: on Linux the text above them is about 10 px taller than on Windows.
   const top = (await photos.first().boundingBox())!.y;
-  expect(top).toBeLessThan(page.viewportSize()!.height - 100);
+  expect(top).toBeLessThan(page.viewportSize()!.height - 60);
   const loaded = () => photos.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 1));
   await expect.poll(loaded).toBe(true);
   await expect(page.getByRole("checkbox", { name: "Rewrite with AI" })).toBeVisible();
