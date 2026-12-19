@@ -24,7 +24,7 @@ locals {
   metrics_ns  = var.project
   api_logs    = aws_cloudwatch_log_group.api.name
   alarm_topic = local.alerts ? [aws_sns_topic.alerts[0].arn] : []
-  # Each Claude feature logs one JSON record per request with its cost (see the README).
+  # Each Claude feature logs one JSON record per request with its cost (see docs/llm-features.md).
   claude_events = {
     understand = "query_understanding"
     agent      = "search_agent"

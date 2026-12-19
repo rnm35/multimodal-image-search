@@ -1,5 +1,5 @@
 """Search service behaviour, including regression tests for MSc bugs 1-5
-(see README "What was wrong with the MSc version")."""
+(listed in docs/development.md)."""
 
 from __future__ import annotations
 

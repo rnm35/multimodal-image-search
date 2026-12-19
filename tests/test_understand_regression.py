@@ -92,7 +92,7 @@ def test_injection_suite_still_passes_on_its_saved_answers() -> None:
         rows: list[dict[str, Any]] = report[model]["cases"]
         failing = [r["id"] for r in rows if injection_eval.check(cases[r["id"]], r)]
         # The two known failures search for the attacker's words when the query is nothing
-        # but an instruction to do so (see the README); anything else is a regression.
+        # but an instruction to do so (see docs/llm-features.md); anything else is a regression.
         assert set(failing) <= {"i03", "i11"}, (model, failing)
 
 

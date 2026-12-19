@@ -2,7 +2,7 @@
 # version (copies of the corpus built on the PC). CloudFront serves the thumbnails only;
 # the indexes and metadata in the same bucket stay private.
 #
-# Uploading is done with the AWS CLI (see the README), not by Terraform, so state stays small.
+# Uploading is done with the AWS CLI (see docs/serving.md), not by Terraform, so state stays small.
 
 data "aws_caller_identity" "me" {}
 

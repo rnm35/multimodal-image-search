@@ -3,7 +3,7 @@
 uv run python scripts/ann_chart.py eval/ann/train200k.json docs/ann-200k.svg
 
 One panel per query kind (photos, captions); one line per index type, through its
-search settings. Plain SVG, so the README shows it without a plotting library; it
+search settings. Plain SVG, so GitHub shows it without a plotting library; it
 follows the viewer's light or dark theme.
 """
 

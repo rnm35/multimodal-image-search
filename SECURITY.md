@@ -197,5 +197,5 @@ returns, and the photo labels it reads.
 - **One shared Claude cap.** Someone can spend the day's Claude budget and turn the Claude
   features off for everyone until midnight UTC. The spend is bounded, and search keeps working.
 - **Injection is reduced, not solved.** Two known rewriter cases search for the attacker's words
-  when the query is only an instruction to do so (see the README). The tools are read-only, so
+  when the query is only an instruction to do so (see [`docs/llm-features.md`](docs/llm-features.md)). The tools are read-only, so
   the worst outcome is irrelevant photos or a wrong answer.

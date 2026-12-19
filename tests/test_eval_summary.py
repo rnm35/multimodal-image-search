@@ -60,7 +60,7 @@ def test_headline_numbers() -> None:
 
 
 def test_cost_estimate_is_fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """eval/aws/cost.json (quoted in the README's Costs table) matches its sources."""
+    """eval/aws/cost.json (quoted in the Costs table of docs/serving.md) matches its sources."""
     root = Path(__file__).resolve().parent.parent
     spec = importlib.util.spec_from_file_location(
         "cost_estimate", root / "scripts" / "cost_estimate.py"
